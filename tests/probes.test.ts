@@ -88,6 +88,13 @@ describe("logistic leakage probes", () => {
     expect(f.method).toMatch(/Second measure: A logistic regression on this column alone, scored by 5-fold stratified cross-validation/);
   });
 
+  it("lists the probes among the checks run only when they ran", () => {
+    expect(check(labelled(600), "y").checksRun).toContain("logistic leakage probes");
+    const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},${["a", "b", "c"][i % 3]}`).join("\n");
+    expect(check(csv, "y").checksRun).not.toContain("logistic leakage probes");
+    expect(check(splitFile(800, 0), "y").checksRun).toContain("adversarial validation of the split");
+  });
+
   it("gives about 0.5 for columns unrelated to the label", () => {
     const r = check(labelled(600), "y");
     for (const c of ["noise", "shuffled"]) {
