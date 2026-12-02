@@ -35,8 +35,8 @@ export function samplingSentence(used: number, total: number, sampled: boolean):
 }
 
 export const ENCODING =
-  `Numbers, dates and booleans are standardised with the mean and spread of the training folds, with missing cells set to the training mean and flagged by a 0/1 feature; ` +
-  `text with at most ${THRESHOLDS.probeMaxOneHot} distinct values is one-hot encoded (missing is its own value); text with more values is not used.`;
+  `Every input is standardised with the mean and spread of the training folds: numbers, dates and booleans, with missing cells set to the training mean and flagged by a 0/1 feature, ` +
+  `and text with at most ${THRESHOLDS.probeMaxOneHot} distinct values as one-hot 0/1 features (missing is its own value); text with more values is not used.`;
 
 export interface AdversarialResult {
   finding: Finding | null;
@@ -90,7 +90,7 @@ export function adversarialValidation(ctx: Context): AdversarialResult {
         : `A classifier cannot reliably tell the test rows from the training rows (AUC ${auc2(score)})`,
       method:
         `Adversarial validation: a logistic regression is trained to tell test rows from training rows of the split in column "${ctx.split.fromColumn}", ` +
-        `using every column except the target and the split column. ${ENCODING} ` +
+        `using every column except ${ctx.target ? `the target "${ctx.target.name}" and ` : ""}the split column. ${ENCODING} ` +
         `Scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}): each row is scored by a model, and a scaling, fitted without it. ` +
         `AUC 0.5 means the two sides look alike; 1 means they are fully separable. A warning at ${THRESHOLDS.adversarialWarnAuc} or more. ` +
         samplingSentence(rows.length, n, sampled),

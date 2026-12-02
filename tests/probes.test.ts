@@ -174,3 +174,20 @@ describe("aucReaches", () => {
     expect(aucReaches(NaN, 0.5)).toBe(false);
   });
 });
+
+describe("the models' method text", () => {
+  it("says every input, the one-hot features included, is scaled on the training folds", () => {
+    const f = shiftFinding(check(splitFile(800, 1.5), "y"))!;
+    expect(f.method).toContain("Every input is standardised with the mean and spread of the training folds");
+    expect(f.method).toMatch(/one-hot 0\/1 features/);
+  });
+
+  it("names the target it left out of adversarial validation, and mentions none when no target was chosen", () => {
+    const csv = splitFile(800, 1.5);
+    expect(shiftFinding(check(csv, "y"))!.method).toContain('using every column except the target "y" and the split column');
+    const t = tableFromText(csv);
+    const none = shiftFinding(analyse(t, null, { fileName: "t.csv", today }))!;
+    expect(none.method).toContain("using every column except the split column");
+    expect(none.evidence.some((e) => e.startsWith('"y" alone'))).toBe(true);
+  });
+});
