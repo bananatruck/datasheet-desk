@@ -22,4 +22,10 @@ export const THRESHOLDS = {
   minDatedRows: 40,
   earliestPlausibleDate: "1900-01-01",
   maxEvidence: 5,
+  probeSeed: 42,
+  probeFolds: 5,
+  probeMaxRows: 5000,
+  probeIterations: 150,
+  probeL2: 0.001,
+  probeMaxOneHot: 10,
 } as const;

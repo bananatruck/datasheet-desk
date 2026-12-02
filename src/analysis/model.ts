@@ -1,0 +1,161 @@
+// A small logistic regression, written out in full, used as a diagnostic probe. No library and no network:
+// it is fitted by batch gradient descent on standardised features inside the worker.
+import { auc } from "./auc.ts";
+import { THRESHOLDS } from "./thresholds.ts";
+import { fitsKind, type ColumnProfile } from "./profile.ts";
+import { MISSING } from "./values.ts";
+
+/** Model inputs built from one column, for the sampled rows only. Each feature has mean 0 and standard deviation 1. */
+export interface ColumnFeatures {
+  column: string;
+  /** features[f][i] is feature f on sampled row i. */
+  features: Float64Array[];
+}
+
+/** Why a column gives the model no input, or null when it gives some. */
+export type SkipReason = "constant" | "too many text values" | null;
+
+function standardise(x: Float64Array): Float64Array | null {
+  const n = x.length;
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += x[i]!;
+  mean /= n || 1;
+  let v = 0;
+  for (let i = 0; i < n; i++) v += (x[i]! - mean) ** 2;
+  const sd = Math.sqrt(v / (n || 1));
+  if (!(sd > 1e-12)) return null;
+  for (let i = 0; i < n; i++) x[i] = (x[i]! - mean) / sd;
+  return x;
+}
+
+/**
+ * Encodes one column for the sampled rows. Numbers, dates and booleans give their value, with missing or
+ * wrongly-typed cells set to the mean, plus a 0/1 "missing" feature when any cell is missing. Text with at most
+ * probeMaxOneHot distinct values gives one 0/1 feature per value (missing is its own value). Text with more values
+ * is not used. Features that do not vary on the sampled rows are dropped, so a constant column gives none.
+ */
+export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array): { features: ColumnFeatures; skipped: SkipReason } {
+  const m = rows.length;
+  const out: Float64Array[] = [];
+  const keep = (x: Float64Array) => {
+    const s = standardise(x);
+    if (s) out.push(s);
+  };
+  if (p.kind === "number" || p.kind === "date" || p.kind === "boolean") {
+    const value = new Float64Array(m);
+    const missing = new Float64Array(m);
+    let sum = 0;
+    let present = 0;
+    for (let i = 0; i < m; i++) {
+      const r = rows[i]!;
+      if (fitsKind(p.kind, p.kinds[r]!)) {
+        value[i] = p.nums[r]!;
+        sum += value[i]!;
+        present++;
+      } else missing[i] = 1;
+    }
+    const mean = present ? sum / present : 0;
+    for (let i = 0; i < m; i++) if (missing[i]) value[i] = mean;
+    keep(value);
+    if (present < m) keep(missing);
+  } else if (p.kind === "text") {
+    const index = new Map<string, number>();
+    const codes = new Int32Array(m);
+    for (let i = 0; i < m; i++) {
+      const r = rows[i]!;
+      const v = p.kinds[r] === MISSING ? "\u0000missing" : raw[r]!.trim();
+      let c = index.get(v);
+      if (c === undefined) {
+        c = index.size;
+        index.set(v, c);
+      }
+      codes[i] = c;
+    }
+    if (index.size > THRESHOLDS.probeMaxOneHot) return { features: { column: p.name, features: [] }, skipped: "too many text values" };
+    for (let c = 0; c < index.size; c++) {
+      const x = new Float64Array(m);
+      for (let i = 0; i < m; i++) if (codes[i] === c) x[i] = 1;
+      keep(x);
+    }
+  }
+  return { features: { column: p.name, features: out }, skipped: out.length ? null : "constant" };
+}
+
+export interface Logistic {
+  weights: Float64Array;
+  bias: number;
+}
+
+/**
+ * Fits a logistic regression with a small L2 penalty on the rows where train[i] is 1, by batch gradient descent.
+ * The step size 4 / (features + 1) is safe for standardised features: the loss curvature is at most a quarter of the
+ * sum of the squared feature scales.
+ */
+export function fitLogistic(X: Float64Array[], y: ArrayLike<number>, train: ArrayLike<number>): Logistic {
+  const d = X.length;
+  const n = y.length;
+  const w = new Float64Array(d);
+  let b = 0;
+  let count = 0;
+  for (let i = 0; i < n; i++) if (train[i]) count++;
+  if (count === 0) return { weights: w, bias: 0 };
+  const step = 4 / (d + 1);
+  const l2 = THRESHOLDS.probeL2;
+  const z = new Float64Array(n);
+  const g = new Float64Array(d);
+  for (let it = 0; it < THRESHOLDS.probeIterations; it++) {
+    z.fill(b);
+    for (let f = 0; f < d; f++) {
+      const x = X[f]!;
+      const wf = w[f]!;
+      if (wf !== 0) for (let i = 0; i < n; i++) z[i]! += wf * x[i]!;
+    }
+    g.fill(0);
+    let gb = 0;
+    for (let i = 0; i < n; i++) {
+      if (!train[i]) {
+        z[i] = 0;
+        continue;
+      }
+      const e = 1 / (1 + Math.exp(-z[i]!)) - y[i]!;
+      z[i] = e;
+      gb += e;
+    }
+    for (let f = 0; f < d; f++) {
+      const x = X[f]!;
+      let s = 0;
+      for (let i = 0; i < n; i++) s += z[i]! * x[i]!;
+      g[f] = s / count + l2 * w[f]!;
+    }
+    for (let f = 0; f < d; f++) w[f]! -= step * g[f]!;
+    b -= (step * gb) / count;
+  }
+  return { weights: w, bias: b };
+}
+
+/** The model's log-odds for every row. */
+export function predictLogit(model: Logistic, X: Float64Array[], n: number): Float64Array {
+  const z = new Float64Array(n).fill(model.bias);
+  for (let f = 0; f < X.length; f++) {
+    const x = X[f]!;
+    const wf = model.weights[f]!;
+    for (let i = 0; i < n; i++) z[i]! += wf * x[i]!;
+  }
+  return z;
+}
+
+/**
+ * Out-of-fold AUC: for each fold, fit on the other folds and score the rows of this fold only, then compute one AUC
+ * over all out-of-fold scores. No row is ever scored by a model that saw it.
+ */
+export function crossValidatedAuc(X: Float64Array[], y: Uint8Array, folds: Uint8Array, k: number): number {
+  const n = y.length;
+  const oof = new Float64Array(n);
+  const train = new Uint8Array(n);
+  for (let f = 0; f < k; f++) {
+    for (let i = 0; i < n; i++) train[i] = folds[i] === f ? 0 : 1;
+    const z = predictLogit(fitLogistic(X, y, train), X, n);
+    for (let i = 0; i < n; i++) if (folds[i] === f) oof[i] = z[i]!;
+  }
+  return auc(oof, y);
+}
