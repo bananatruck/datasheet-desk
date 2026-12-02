@@ -165,6 +165,25 @@ export function basicChecks(ctx: Context): Finding[] {
       }
     }
 
+    // Numbers such as 1e400 parse, but overflow to infinity: no rule, sum or model can use them.
+    if (p.kind === "number") {
+      const bad = (r: number) => fitsKind("number", p.kinds[r]!) && !Number.isFinite(p.nums[r]!);
+      let count = 0;
+      for (let r = 0; r < n; r++) if (bad(r)) count++;
+      if (count > 0) {
+        findings.push({
+          check: "impossible-values",
+          section: "basics",
+          severity: "warning",
+          column: p.name,
+          title: `"${p.name}" has ${count} ${count === 1 ? "number" : "numbers"} too large to store`,
+          method: "Numbers beyond about 1.8e308 in size read as infinity in a 64-bit float; the model probes treat them as missing cells.",
+          value: `${count} rows`,
+          evidence: sampleValues(ctx, p, bad, true),
+        });
+      }
+    }
+
     // Impossible values: every rule whose word appears in the column name is applied.
     if (p.kind === "number") {
       const words = nameTokens(p.name);

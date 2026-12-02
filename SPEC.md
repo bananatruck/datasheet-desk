@@ -36,7 +36,7 @@ The train and test split used by the checks is a seeded random 80/20 split by ro
 | Missing values | Empty cells and the tokens `NA`, `N/A`, `NaN`, `null`, `None`, `?`, `-` (case-insensitive), per column. In the target, only empty cells are missing, so a class named `None` or `NA` is kept. | warning at 20% or more, note below that |
 | Constant and near-constant | Share of the most common value. | constant: one value; near-constant: at least 0.99 |
 | Mixed types | Each cell classed as integer, decimal, boolean, date or text; the dominant class is the most common. | a number or date column where 0% < other cells < 50% |
-| Impossible values | Rules by column name: age outside 0 to 130, negative counts, prices, amounts or durations, percentages outside 0 to 100, probabilities outside 0 to 1, latitude outside -90 to 90, longitude outside -180 to 180, dates after the day of the check. | any |
+| Impossible values | Rules by column name: age outside 0 to 130, negative counts, prices, amounts or durations, percentages outside 0 to 100, probabilities outside 0 to 1, latitude outside -90 to 90, longitude outside -180 to 180, dates after the day of the check; in any number column, numbers too large to store (such as 1e400), which read as infinity. | any |
 | Class imbalance | Share of the least common target value, divided by the balanced share 1/k for k target values. | below 0.2 of the balanced share (below 0.10 with two classes) |
 | Dates and random splits | For each date column: share of test rows dated before the latest training row, and the total variation distance between the target distribution in the earliest and latest quarter of rows by date. | warning when the distance is at least 0.10, note otherwise |
 

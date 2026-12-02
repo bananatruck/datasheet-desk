@@ -324,3 +324,14 @@ describe("scale", () => {
     expect(performance.now() - t0).toBeLessThan(5000);
   });
 });
+
+describe("numbers too large to store", () => {
+  it("are reported with their rows, since they read as infinity in every computation", () => {
+    const r = check(csvOf(["reading", "y"], 60, (i) => [i === 5 ? "1e400" : i === 9 ? "-2E999" : i * 1.5, i % 2]), "y");
+    const [f] = of(r, "impossible-values");
+    expect(f?.column).toBe("reading");
+    expect(f?.title).toBe('"reading" has 2 numbers too large to store');
+    expect(f?.value).toBe("2 rows");
+    expect(f?.evidence.join(" ")).toMatch(/1e400/);
+  });
+});
