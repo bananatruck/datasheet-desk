@@ -108,3 +108,24 @@ describe("logistic leakage probes", () => {
     expect(r.notChecked).toContain("Logistic leakage probes: not enough rows to tell (each target value needs at least 10 rows).");
   });
 });
+
+describe("adversarial model with many inputs", () => {
+  it("adds up a modest shift spread over many columns, none strong alone", () => {
+    const rnd = seededRandom(23);
+    const normal = () => Math.sqrt(-2 * Math.log(Math.max(rnd(), 1e-12))) * Math.cos(2 * Math.PI * rnd());
+    const cols = Array.from({ length: 40 }, (_, c) => `f${c}`);
+    const lines = [[...cols, "y", "split"].join(",")];
+    for (let i = 0; i < 2000; i++) {
+      const test = rnd() < 0.3;
+      // The first 12 columns move by 0.3 standard deviations in the test rows; the other 28 do not move.
+      const xs = cols.map((_, c) => (normal() + (test && c < 12 ? 0.3 : 0)).toFixed(4));
+      lines.push([...xs, rnd() < 0.5 ? 1 : 0, test ? "test" : "train"].join(","));
+    }
+    const f = shiftFinding(check(lines.join("\n"), "y"))!;
+    const single = f.evidence.filter((e) => e.includes(" alone: ")).map((e) => Number(/AUC (\d\.\d\d)/.exec(e)![1]));
+    expect(Math.max(...single)).toBeLessThan(0.65);
+    // Two normal clouds 0.3 x sqrt(12) = 1.04 standard deviations apart give an AUC of about 0.77 at the optimum.
+    expect(Number(/AUC (\d\.\d\d)/.exec(f.value)![1])).toBeGreaterThanOrEqual(0.72);
+    expect(f.severity).toBe("warning");
+  });
+});
