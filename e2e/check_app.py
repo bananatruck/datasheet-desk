@@ -42,6 +42,12 @@ def serve(tmp):
     return server, f"http://127.0.0.1:{server.server_address[1]}/datasheet-desk/"
 
 
+def probe_cell(page, column):
+    """The probe column's cell in the score table row of one column (the table may be collapsed)."""
+    row = page.locator("details.scores tbody tr").filter(has=page.locator(f'th:text-is("{column}")'))
+    return row.locator("td").nth(3).text_content()
+
+
 def counts(page):
     return page.locator(".counts").inner_text().replace("\n", " ")
 
@@ -76,7 +82,9 @@ def main():
                 check(needle in text, f"leaky sample finding: {needle}")
             check(page.locator("#target").input_value() == "11", "target guessed as the last column (churned)")
             scores = page.locator("details.scores").text_content()
-            check("Probe AUC (5-fold)" in scores and "0.99" in scores, "score table shows the out-of-fold probe AUC")
+            check("Probe AUC (5-fold)" in scores, "score table has the probe AUC column")
+            cell = probe_cell(page, "cancellation_date")
+            check(cell == "0.99", f"score table shows the out-of-fold probe AUC of the leaking column ({cell})")
 
             with page.expect_download() as dl:
                 page.get_by_role("button", name="Save datasheet (.md)").click()
@@ -87,7 +95,9 @@ def main():
             page.select_option("#target", label="monthly_spend")
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
             scores = page.locator("details.scores").text_content()
-            check("Probe R² (5-fold)" in scores, "a numeric target gets the linear probe's out-of-fold R squared")
+            check("Probe R² (5-fold)" in scores, "a numeric target gets the linear probe's out-of-fold R squared column")
+            cell = probe_cell(page, "plan")
+            check(cell == "0.94", f"the R squared cell of the column that sets the price is filled ({cell})")
 
             page.get_by_role("button", name="Copy Markdown").click()
             page.wait_for_function("document.querySelector('#copied').textContent !== ''")
