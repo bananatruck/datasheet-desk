@@ -10,11 +10,11 @@ const SECTION_TITLES: Record<Section, string> = {
 
 /**
  * Makes text from the file safe to place inline in Markdown, in prose or in a table cell: line breaks become spaces,
- * so nothing can start a new heading or list item, and the characters that open code, emphasis, links, HTML or a
- * table cell are backslash-escaped, so they show as typed.
+ * so nothing can start a new heading or list item, and the characters that open code, emphasis (* and _),
+ * strikethrough (~), links, HTML, entities (&) or a table cell are backslash-escaped, so they show as typed.
  */
 export function inline(s: string): string {
-  return s.replace(/\r\n|\r|\n/g, " ").replace(/[\\`*[<>|]/g, (c) => `\\${c}`);
+  return s.replace(/\r\n|\r|\n/g, " ").replace(/[\\`*_~&[<>|]/g, (c) => `\\${c}`);
 }
 const cell = inline;
 

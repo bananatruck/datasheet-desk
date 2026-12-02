@@ -352,6 +352,9 @@ describe("datasheet", () => {
     expect(md).toContain("\\<img src=x onerror=alert(1)\\>");
     expect(md).toContain("\\`code\\` \\*b\\* \\[l](u)");
     expect(md).toMatch(/"note ## Injected" is missing in/);
+    // Underscores open emphasis, & opens an entity such as &copy;, and ~~ opens strikethrough in GitHub Markdown.
+    const md2 = toMarkdown(check(["x,y", ...Array.from({ length: 30 }, (_, i) => `${i},${["__cat__", "&copy;", "~~gone~~"][i % 3]}`)].join("\n"), "y"));
+    expect(md2).toContain('"\\_\\_cat\\_\\_" 10, "\\&copy;" 10, "\\~\\~gone\\~\\~" 10');
   });
 });
 
