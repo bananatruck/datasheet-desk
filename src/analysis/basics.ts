@@ -1,7 +1,7 @@
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
 import { DATE, DECIMAL, INTEGER, KIND_NAMES, MISSING, MISSING_TOKENS, parseDate, type CellKind } from "./values.ts";
-import { fmt, pct, type Context, type Finding } from "./types.ts";
+import { counted, fmt, pct, type Context, type Finding } from "./types.ts";
 
 /** Splits a column name into lower-case words: "monthlySpend_USD" gives ["monthly", "spend", "usd"]. */
 export function nameTokens(name: string): string[] {
@@ -75,9 +75,9 @@ export function basicChecks(ctx: Context): Finding[] {
       check: "ragged-rows",
       section: "basics",
       severity: "warning",
-      title: `${ctx.table.ragged.count} rows have a different number of fields than the header`,
+      title: `${counted(ctx.table.ragged.count, "row")} ${ctx.table.ragged.count === 1 ? "has" : "have"} a different number of fields than the header`,
       method: `Counts data rows whose field count differs from the header's ${ctx.table.header.length}. Short rows were padded with empty cells and long rows cut, so later checks see them shifted.`,
-      value: `${ctx.table.ragged.count} rows (${pct(ctx.table.ragged.count / n)})`,
+      value: `${counted(ctx.table.ragged.count, "row")} (${pct(ctx.table.ragged.count / n)})`,
       evidence: ctx.table.ragged.examples.map((e) => `row ${e.row} has ${e.fields} fields`),
     });
   }
@@ -88,11 +88,11 @@ export function basicChecks(ctx: Context): Finding[] {
       check: "text-encoding",
       section: "basics",
       severity: "warning",
-      title: `${rep.rows} rows hold characters that could not be read as UTF-8`,
+      title: `${counted(rep.rows, "row")} ${rep.rows === 1 ? "holds" : "hold"} characters that could not be read as UTF-8`,
       method:
         "The file is read as UTF-8. Bytes that are not valid UTF-8 (for example a file saved as Latin-1 or Windows-1252) become the replacement character U+FFFD; this counts them in data rows. " +
         "Values with replaced characters no longer match their originals, so re-save the file as UTF-8 and check it again.",
-      value: `${rep.chars} replacement characters in ${rep.rows} rows`,
+      value: `${counted(rep.chars, "replacement character")} in ${counted(rep.rows, "row")}`,
       evidence: rep.examples.map((r) => `row ${r}`),
     });
   }
@@ -152,7 +152,7 @@ export function basicChecks(ctx: Context): Finding[] {
           section: "basics",
           severity: "warning",
           column: p.name,
-          title: `"${p.name}" is a ${p.kind} column with ${other} cells of another type`,
+          title: `"${p.name}" is a ${p.kind} column with ${counted(other, "cell")} of another type`,
           method:
             `Each cell is classed as integer, decimal, boolean, date or text; the column's type is the most common class among non-missing cells. ` +
             `Flagged when other classes make up more than 0% and less than ${pct(THRESHOLDS.mixedTypeMaxShare)}. ` +
@@ -176,9 +176,9 @@ export function basicChecks(ctx: Context): Finding[] {
           section: "basics",
           severity: "warning",
           column: p.name,
-          title: `"${p.name}" has ${count} ${count === 1 ? "number" : "numbers"} too large to store`,
+          title: `"${p.name}" has ${counted(count, "number")} too large to store`,
           method: "Numbers beyond about 1.8e308 in size read as infinity in a 64-bit float; the model probes treat them as missing cells.",
-          value: `${count} rows`,
+          value: counted(count, "row"),
           evidence: sampleValues(ctx, p, bad, true),
         });
       }
@@ -198,9 +198,9 @@ export function basicChecks(ctx: Context): Finding[] {
             section: "basics",
             severity: "warning",
             column: p.name,
-            title: `"${p.name}" has ${count} values that look impossible`,
+            title: `"${p.name}" has ${counted(count, "value")} that ${count === 1 ? "looks" : "look"} impossible`,
             method: `A rule chosen from the column name: a value is flagged when it is ${rule.label}. A heuristic: the name may not mean what the rule assumes.`,
-            value: `${count} rows`,
+            value: counted(count, "row"),
             evidence: sampleValues(ctx, p, bad, true),
           });
         }
@@ -218,9 +218,9 @@ export function basicChecks(ctx: Context): Finding[] {
           section: "basics",
           severity: "warning",
           column: p.name,
-          title: `"${p.name}" has ${count} dates that look impossible`,
+          title: `"${p.name}" has ${counted(count, "date")} that ${count === 1 ? "looks" : "look"} impossible`,
           method: `Dates after the day of the check (${new Date(ctx.today).toISOString().slice(0, 10)}) or before ${THRESHOLDS.earliestPlausibleDate}, which are often placeholders.`,
-          value: `${count} rows`,
+          value: counted(count, "row"),
           evidence: sampleValues(ctx, p, bad, true),
         });
       }

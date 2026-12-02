@@ -65,7 +65,8 @@ describe("text that is not UTF-8", () => {
     if (last.type !== "report") throw new Error("no report");
     const f = last.report.findings.find((x) => x.check === "text-encoding")!;
     expect(f.severity).toBe("warning");
-    expect(f.value).toBe("1 replacement characters in 1 rows");
+    expect(f.value).toBe("1 replacement character in 1 row");
+    expect(f.title).toBe("1 row holds characters that could not be read as UTF-8");
     expect(f.evidence).toEqual(["row 2"]);
   });
 });

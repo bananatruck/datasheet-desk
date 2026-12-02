@@ -148,10 +148,15 @@ describe("contamination", () => {
   it("counts exact copies, near copies and conflicting labels", () => {
     const csv = ["name,score,y", "Ann,10.01,a", "Bob,20,b", "Bob,20,b", "  ann ,10.02,a", "Cy,30,a", "Cy,30,b"].join("\n");
     const r = check(csv, "y");
-    expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra copies/);
-    expect(of(r, "near-duplicates")[0]!.value).toMatch(/^1 rows/);
-    expect(of(r, "conflicting-labels")[0]!.value).toBe("1 rows");
+    expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra copy \(/);
+    expect(of(r, "near-duplicates")[0]!.value).toMatch(/^1 row \(/);
+    expect(of(r, "conflicting-labels")[0]!.value).toBe("1 row");
     expect(of(r, "conflicting-labels")[0]!.evidence[0]).toMatch(/row 6 matches row 5/);
+    expect([of(r, "exact-duplicates")[0]!.title, of(r, "near-duplicates")[0]!.title, of(r, "conflicting-labels")[0]!.title]).toEqual([
+      "1 row is an exact copy of an earlier row",
+      "1 row nearly repeats an earlier row",
+      "1 row repeats another row with a different target",
+    ]);
   });
 
   it("uses the file's own split column when there is one", () => {
@@ -225,7 +230,8 @@ describe("basics", () => {
 
   it("applies name rules for impossible values", () => {
     const r = check(csvOf(["age", "pct_done", "lat", "y"], 30, (i) => [i === 2 ? 140 : 30, i === 5 ? 101 : 50, i === 7 ? -91 : 10, i % 2]), "y");
-    expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 rows", "pct_done:1 rows", "lat:1 rows"]);
+    expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 row", "pct_done:1 row", "lat:1 row"]);
+    expect(of(r, "impossible-values")[0]!.title).toBe('"age" has 1 value that looks impossible');
   });
 
   it("applies every rule whose word is in the column name", () => {

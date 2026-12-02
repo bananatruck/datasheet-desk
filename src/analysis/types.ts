@@ -108,6 +108,10 @@ export const rowList = (rows: number[]): string => rows.map((r) => `row ${r}`).j
 
 /** "1 warning", "2 warnings": how many findings of one severity a report has, in words. */
 export function severityCount(r: Pick<Report, "findings">, severity: Finding["severity"]): string {
-  const n = r.findings.filter((f) => f.severity === severity).length;
-  return `${n} ${severity}${n === 1 ? "" : "s"}`;
+  return counted(r.findings.filter((f) => f.severity === severity).length, severity);
+}
+
+/** A count with its noun, singular for one: counted(1, "row") is "1 row", counted(2, "copy", "copies") is "2 copies". */
+export function counted(n: number, singular: string, plural = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : plural}`;
 }
