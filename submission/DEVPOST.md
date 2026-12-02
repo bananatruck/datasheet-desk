@@ -1,0 +1,81 @@
+# Datasheet Desk - Devpost text
+
+Video: VIDEO_URL_PENDING
+
+## Try it in two minutes
+
+Open https://bananatruck.github.io/datasheet-desk/ and press "Leaky sample".
+You should see 4 problems and 9 warnings, each with its method and measured value.
+Then press "Clean sample": 0 problems and 0 warnings.
+Then press "Save datasheet (.md)".
+Both samples are synthetic, generated from a fixed seed by a script in the repository; no outside data is used.
+Your own CSV file works the same way, and it never leaves the browser tab.
+
+## Inspiration
+
+Most disappointing models are not caused by the model.
+They are caused by the file: a column that is only filled in after the outcome, the same customer on both sides of the train and test split, a target that drifts over time while the split is random.
+A careful reviewer catches these before training, but most people training on a downloaded CSV do not have a careful reviewer.
+
+## What it does
+
+Datasheet Desk is a browser-only tool for someone about to train a model on a CSV file.
+Drop the file in, pick the target column (it is guessed for you), and get three groups of checks:
+
+- Label leakage: columns that predict the target suspiciously well on their own (held-out accuracy of a one-column lookup model against the majority baseline, shown for every column), columns that restate the target, and identifier-like columns.
+- Train and test contamination: exact duplicates, near duplicates, rows that repeat with a different label, and how many test rows have a copy in training, measured on a seeded split and as an expected count over all random splits.
+- The basics: missing values per column, constant and near-constant columns, mixed types in one column, impossible values, class imbalance, rows with the wrong number of fields, and date columns where the target changes over time so a random split leaks the future.
+
+Every finding states its method, its threshold and the measured value, with row numbers or example values as evidence.
+Nothing is described as certain when it is a heuristic.
+Then it writes a short datasheet for the file (what it contains, how it was checked, what was found, what was not checked) that you can save as Markdown.
+
+## How we built it
+
+- TypeScript with no runtime dependencies, built with Vite into a static site for GitHub Pages.
+- An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,104 rows) and fails if any gap between animation frames exceeds 250 ms; the longest gap it measured was 17 ms.
+- Each check is a small module with unit tests (Vitest). A seeded generator writes the two sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, and that the clean file has no problem and no warning.
+- GitHub Actions runs lint, type-check, unit tests, build and the headless Chromium browser test on every push.
+
+### Where the AI is
+
+No language model or other AI model is used in the product, and none is needed: every number is computed by plain TypeScript in your browser.
+The AI connection is the audience: this is tooling for people who build models.
+
+### AI tools used to build it
+
+AI coding agents built this project, directed by Kesh, who chose the idea and the scope.
+Tools: Claude (Opus 5.5 agents, with a Fable 5.2 planner).
+
+## Challenges we ran into
+
+- Quantile bins can straddle a gap in the values, which hid a planted leak in an early test: a column with values 0 to 6 for one class and 100 to 106 for the other scored only 0.89. Columns with 50 or fewer distinct values now keep each value as its own key.
+- A target with thousands of distinct values (for example an ID chosen by mistake) would need huge count tables; the leakage check now counts sparsely and skips targets with more than 1,000 values, and says so.
+- Keeping the page responsive meant streaming the file through a decoder into a parser that accepts chunks of any size, including a quote or a line ending split across two chunks.
+
+## Accomplishments that we're proud of
+
+- Every finding carries its own method and number, so a reader can disagree with the threshold instead of trusting a verdict.
+- The "not checked" list is part of every report.
+- The tests prove the tool finds each planted problem with the exact planted count, and passes the clean file.
+
+## What we learned
+
+Simple, stated methods go a long way: a one-column lookup model and a duplicate key catch most of the leakage that ruins beginner projects, and they are easy to explain on screen.
+
+## Limits
+
+- A genuinely strong feature is also flagged as single-feature leakage; the finding asks whether the column is known at prediction time.
+- Leakage through two columns together, and leakage that needs domain knowledge, are not found.
+- UTF-8 text files only; the whole file is held in the browser's memory.
+
+## What's next
+
+- A group split check when the file names a group column (for example a customer or patient ID).
+- Two-column leakage scores for the strongest pairs.
+- Excel and Parquet input.
+
+## Links
+
+- Repository (MIT): https://github.com/bananatruck/datasheet-desk
+- Live site: https://bananatruck.github.io/datasheet-desk/
