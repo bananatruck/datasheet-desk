@@ -93,3 +93,13 @@ describe("leaky sample: every planted problem is found", () => {
     }
   });
 });
+
+describe("sample generator bookkeeping", () => {
+  it("counts every text spend cell it writes, including those in copied rows", () => {
+    const { csv, planted } = generateSample("leaky", 9318);
+    const table = tableFromText(csv);
+    const spend = table.columns[table.header.indexOf("monthly_spend")]!;
+    expect(spend.filter((v) => v.startsWith("$")).length).toBe(planted.textSpendCells);
+  });
+
+});

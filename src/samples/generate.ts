@@ -97,9 +97,12 @@ export function* sampleLines(kind: SampleKind, n: number, seed: number, planted?
         y,
       ].join(",");
     yield cells(id, PLANS[planIndex]!, spendText, churned);
+    // A copied row repeats a text spend cell, so it counts as another one.
+    const textSpend = spendText.startsWith("$") ? 1 : 0;
     if (i % 133 === 7) {
       yield cells(id, PLANS[planIndex]!, spendText, churned);
       p.exactCopies++;
+      p.textSpendCells += textSpend;
     }
     if (i % 197 === 11 && !spendText.startsWith("$")) {
       // Same customer entered again: new id, capitalised plan, spend off by a tenth of a cent.
@@ -109,6 +112,7 @@ export function* sampleLines(kind: SampleKind, n: number, seed: number, planted?
     if (i % 661 === 13) {
       yield cells(id, PLANS[planIndex]!, spendText, 1 - churned);
       p.conflictingLabels++;
+      p.textSpendCells += textSpend;
     }
   }
 }
