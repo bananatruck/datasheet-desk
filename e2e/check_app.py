@@ -1,0 +1,130 @@
+"""Browser test for the built site: python3 e2e/check_app.py [--large-mb 50]
+
+Serves dist/ under /datasheet-desk/, drives headless Chromium with Playwright, and checks:
+both samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
+and that a large generated file is parsed without blocking the page.
+Set CHROMIUM_PATH to use a specific Chromium build.
+"""
+import argparse
+import functools
+import http.server
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import threading
+
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MAX_FRAME_GAP_MS = 250
+failures = []
+
+
+def check(cond, label):
+    print(("ok   " if cond else "FAIL ") + label, flush=True)
+    if not cond:
+        failures.append(label)
+
+
+def serve(tmp):
+    site = pathlib.Path(tmp) / "site"
+    site.mkdir()
+    (site / "datasheet-desk").symlink_to(ROOT / "dist")
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    handler = functools.partial(Quiet, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}/datasheet-desk/"
+
+
+def counts(page):
+    return page.locator(".counts").inner_text().replace("\n", " ")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--large-mb", type=float, default=50)
+    args = ap.parse_args()
+    if not (ROOT / "dist" / "index.html").exists():
+        sys.exit("dist/ is missing: run npm run build first")
+    with tempfile.TemporaryDirectory() as tmp:
+        server, url = serve(tmp)
+        large = pathlib.Path(tmp) / "large-leaky.csv"
+        if args.large_mb > 0:
+            subprocess.run(["node", str(ROOT / "scripts" / "make-large.ts"), str(large), str(args.large_mb)], check=True)
+        with sync_playwright() as p:
+            exe = os.environ.get("CHROMIUM_PATH")
+            browser = p.chromium.launch(executable_path=exe) if exe else p.chromium.launch()
+            page = browser.new_page(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            page.goto(url)
+            check(page.title().startswith("Datasheet Desk"), "page loads")
+
+            page.get_by_role("button", name="Leaky sample").click()
+            page.wait_for_selector(".counts", timeout=30000)
+            c = counts(page)
+            check("4 problems" in c, f"leaky sample shows 4 problems ({c})")
+            text = page.locator("#sections").inner_text()
+            for needle in ['"cancellation_date" alone predicts the target', '"churn_status" looks like a rewording', "15 rows are exact copies", "11 rows nearly repeat"]:
+                check(needle in text, f"leaky sample finding: {needle}")
+            check(page.locator("#target").input_value() == "11", "target guessed as the last column (churned)")
+
+            with page.expect_download() as dl:
+                page.get_by_role("button", name="Save datasheet (.md)").click()
+            md = pathlib.Path(dl.value.path()).read_text(encoding="utf-8")
+            check(dl.value.suggested_filename == "churn-leaky.datasheet.md", "datasheet file name")
+            check(md.startswith("# Datasheet: churn-leaky.csv") and "## What was not checked" in md, "datasheet content")
+
+            page.select_option("#target", label="(none)")
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
+            check("Label leakage, rewording" in page.locator("#sections").inner_text(), "no target: the skipped checks are listed")
+
+            page.get_by_role("button", name="Clean sample").click()
+            page.wait_for_function("document.querySelector('#status').textContent.includes('churn-clean.csv')")
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
+            c = counts(page)
+            check("0 problems" in c and "0 warnings" in c, f"clean sample has no problems or warnings ({c})")
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+            check(overflow <= 0, f"no horizontal scroll at 390 px (overflow {overflow})")
+
+            if args.large_mb > 0:
+                page.set_viewport_size({"width": 1440, "height": 900})
+                size = large.stat().st_size
+                page.evaluate(
+                    """() => { window.__gaps = []; let last = performance.now();
+                    const tick = (t) => { window.__gaps.push(t - last); last = t; if (!window.__stop) requestAnimationFrame(tick); };
+                    requestAnimationFrame(tick); }"""
+                )
+                page.set_input_files("#file", str(large))
+                page.wait_for_function(
+                    "document.querySelector('#status').textContent.startsWith('Checked large-leaky.csv')", timeout=600000
+                )
+                page.evaluate("window.__stop = true")
+                gaps = page.evaluate("window.__gaps")
+                summary = page.locator("#summary").inner_text()
+                worst = max(gaps)
+                print(f"     large file: {size / 1048576:.1f} MB, {len(gaps)} frames, longest frame gap {worst:.0f} ms")
+                print(f"     {summary.splitlines()[-1][:200]}")
+                check(size >= args.large_mb * 1024 * 1024, f"large file is at least {args.large_mb} MB")
+                check(worst < MAX_FRAME_GAP_MS, f"main thread never blocked {MAX_FRAME_GAP_MS} ms or more during the large file (worst {worst:.0f} ms)")
+                check('"cancellation_date" alone predicts the target' in page.locator("#sections").inner_text(), "large file: leakage found")
+
+            check(not errors, f"no page errors ({errors[:3]})")
+            browser.close()
+        server.shutdown()
+    if failures:
+        sys.exit(f"{len(failures)} browser checks failed")
+    print("all browser checks passed")
+
+
+if __name__ == "__main__":
+    main()
