@@ -213,3 +213,15 @@ describe("datasheet", () => {
     expect(md).not.toMatch(/\u2014/);
   });
 });
+
+describe("scale", () => {
+  it("counts the classes of a target with tens of thousands of distinct values in one pass", () => {
+    const csv = "x,code\n" + Array.from({ length: 60000 }, (_, i) => `${i % 7},T${i}`).join("\n");
+    const t0 = performance.now();
+    const r = check(csv, "code");
+    expect(r.targetClasses).toHaveLength(60000);
+    expect(r.targetClasses[59999]).toEqual({ label: "T59999", count: 1 });
+    // One pass takes well under a second; a scan of every row per class took minutes.
+    expect(performance.now() - t0).toBeLessThan(5000);
+  });
+});

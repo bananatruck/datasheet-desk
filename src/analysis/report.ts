@@ -71,9 +71,10 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
     "rows with the wrong number of fields",
   ].filter((x): x is string => x !== null);
 
-  const targetClasses = target
-    ? target.labels.map((label, i) => ({ label, count: target.codes.reduce((a, y) => a + (y === i ? 1 : 0), 0) }))
-    : [];
+  // One pass over the rows: a scan per class would take minutes for a target with tens of thousands of values.
+  const classCounts = new Array<number>(target?.labels.length ?? 0).fill(0);
+  if (target) for (const y of target.codes) if (y >= 0) classCounts[y]!++;
+  const targetClasses = target ? target.labels.map((label, i) => ({ label, count: classCounts[i]! })) : [];
 
   return {
     fileName: opts.fileName,
