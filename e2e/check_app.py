@@ -75,6 +75,8 @@ def main():
             for needle in ['"cancellation_date" alone predicts the target', '"churn_status" looks like a rewording', "15 rows are exact copies", "11 rows nearly repeat"]:
                 check(needle in text, f"leaky sample finding: {needle}")
             check(page.locator("#target").input_value() == "11", "target guessed as the last column (churned)")
+            scores = page.locator("details.scores").text_content()
+            check("Probe AUC (5-fold)" in scores and "0.99" in scores, "score table shows the out-of-fold probe AUC")
 
             with page.expect_download() as dl:
                 page.get_by_role("button", name="Save datasheet (.md)").click()

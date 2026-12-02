@@ -1,4 +1,5 @@
-import { fmt, pct, type Finding, type Report, type Section } from "./analysis/types.ts";
+import { scoreCells, SCORE_HEADERS } from "./analysis/scores.ts";
+import { pct, type Finding, type Report, type Section } from "./analysis/types.ts";
 
 type Child = Node | string | null | undefined | false;
 
@@ -12,7 +13,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<
 
 const SECTIONS: { id: Section; title: string; blurb: string }[] = [
   { id: "leakage", title: "Label leakage", blurb: "Columns that give the answer away: they predict the target too well alone, restate it, or identify rows." },
-  { id: "contamination", title: "Train and test contamination", blurb: "Copies and near copies that would sit on both sides of a split and inflate test scores." },
+  { id: "contamination", title: "Train and test contamination", blurb: "Copies and near copies that would sit on both sides of a split and inflate test scores, and, for a file with its own split, whether a classifier can tell test rows from training rows." },
   { id: "basics", title: "The basics that break models quietly", blurb: "Missing values, constant columns, mixed types, impossible values, class balance and dates." },
 ];
 
@@ -80,7 +81,7 @@ function scoresView(r: Report): HTMLElement {
     el(
       "p",
       { class: "small" },
-      "Held-out accuracy of a lookup model that sees one column only, against always guessing the most common class. A gain of 0 means the column alone never changes that guess; it does not mean the column is useless to a full model.",
+      "Held-out accuracy of a lookup model that sees one column only, against always guessing the most common class. A gain of 0 means the column alone never changes that guess; it does not mean the column is useless to a full model. Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).",
     ),
     el(
       "div",
@@ -88,13 +89,14 @@ function scoresView(r: Report): HTMLElement {
       el(
         "table",
         {},
-        el("thead", {}, el("tr", {}, ...["Column", "Held-out accuracy", "Majority baseline", "Normalised gain", "Flagged"].map((h) => el("th", { scope: "col" }, h)))),
+        el("thead", {}, el("tr", {}, ...SCORE_HEADERS.map((h) => el("th", { scope: "col" }, h)))),
         el(
           "tbody",
           {},
-          ...r.leakageScores.map((s) =>
-            el("tr", {}, el("th", { scope: "row" }, s.column), el("td", {}, fmt(s.accuracy)), el("td", {}, fmt(s.baseline)), el("td", {}, fmt(s.gain)), el("td", {}, s.flagged ? "yes" : "no")),
-          ),
+          ...r.leakageScores.map((s) => {
+            const [name, ...rest] = scoreCells(s);
+            return el("tr", {}, el("th", { scope: "row" }, name!), ...rest.map((c) => el("td", {}, c)));
+          }),
         ),
       ),
     ),
