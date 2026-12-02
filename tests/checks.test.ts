@@ -199,6 +199,19 @@ describe("basics", () => {
     expect(f!.value).toMatch(/^distance 1\.000/);
   });
 
+  it("does not read drift into the order of rows that share one date", () => {
+    const r = check(csvOf(["d", "y"], 200, (i) => ["2024-01-01", i < 100 ? 0 : 1]), "y");
+    expect(of(r, "date-random-split")).toEqual([]);
+  });
+
+  it("keeps rows that share a boundary date in the same group", () => {
+    // 50 rows a day for four days; the label flips on the third day, so the earliest and latest groups differ fully.
+    const r = check(csvOf(["d", "y"], 200, (i) => [`2024-01-0${1 + Math.floor(i / 50)}`, i < 100 ? 0 : 1]), "y");
+    const [f] = of(r, "date-random-split");
+    expect(f!.value).toMatch(/^distance 1\.000/);
+    expect(f!.evidence[0]).toMatch(/^earliest quarter \(2024-01-01 to 2024-01-01, 50 rows\)/);
+  });
+
   it("counts rows with the wrong number of fields", () => {
     const r = check("a,b,y\n1,2,0\n1,0\n1,2,3,4\n", "y");
     expect(of(r, "ragged-rows")[0]!.evidence).toEqual(["row 2 has 2 fields", "row 3 has 4 fields"]);
