@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stratifiedFolds } from "../src/analysis/folds.ts";
-import { crossValidatedAuc, encodeColumn, fitLogistic, predictLogit } from "../src/analysis/model.ts";
+import { crossValidatedAuc, encodeColumn, fitLogistic, predictLogit, scaleOnTraining } from "../src/analysis/model.ts";
 import { profileColumn } from "../src/analysis/profile.ts";
 import { seededRandom } from "../src/analysis/stats.ts";
 import { tableFromText } from "../src/analysis/table.ts";
@@ -12,15 +12,11 @@ function encoded(csv: string) {
 }
 
 describe("feature encoding", () => {
-  it("standardises a number column and adds a missing flag when cells are missing", () => {
+  it("keeps a number column's values, with missing cells left open and flagged", () => {
     const { features, skipped } = encoded("x\n1\n2\nNA\n5\n");
     expect(skipped).toBeNull();
-    expect(features.features).toHaveLength(2);
-    const [v] = features.features;
-    const mean = v!.reduce((a, b) => a + b, 0) / v!.length;
-    const sd = Math.sqrt(v!.reduce((a, b) => a + (b - mean) ** 2, 0) / v!.length);
-    expect(mean).toBeCloseTo(0, 12);
-    expect(sd).toBeCloseTo(1, 12);
+    expect([...features.features[0]!]).toEqual([1, 2, NaN, 5]);
+    expect([...features.features[1]!]).toEqual([0, 0, 1, 0]);
   });
 
   it("one-hot encodes a low-cardinality text column, missing counted as a value", () => {
@@ -34,6 +30,23 @@ describe("feature encoding", () => {
   it("does not use text with more distinct values than the one-hot limit", () => {
     const csv = "c\n" + Array.from({ length: 30 }, (_, i) => `v${i}`).join("\n");
     expect(encoded(csv).skipped).toBe("too many text values");
+  });
+});
+
+describe("scaling inside a fold", () => {
+  it("imputes and standardises with training rows only, so held-out values change nothing but themselves", () => {
+    const train = Uint8Array.from([1, 1, 1, 1, 0, 0]);
+    const a = scaleOnTraining(Float64Array.from([1, 2, NaN, 5, 100, NaN]), train)!;
+    const b = scaleOnTraining(Float64Array.from([1, 2, NaN, 5, -7, 3]), train)!;
+    // Training mean of 1, 2, 5 is 8/3; the missing training cell takes it, then mean 0 and sd 1 over the training rows.
+    const trainVals = [...a].slice(0, 4);
+    const mean = trainVals.reduce((x, y) => x + y, 0) / 4;
+    const sd = Math.sqrt(trainVals.reduce((x, y) => x + (y - mean) ** 2, 0) / 4);
+    expect(mean).toBeCloseTo(0, 12);
+    expect(sd).toBeCloseTo(1, 12);
+    expect([...a].slice(0, 4)).toEqual([...b].slice(0, 4));
+    expect(a[5]).toBeCloseTo(0, 12); // a missing held-out cell takes the training mean, which scales to 0
+    expect(scaleOnTraining(Float64Array.from([3, 3, 3, 3, 9, 1]), train)).toBeNull();
   });
 });
 

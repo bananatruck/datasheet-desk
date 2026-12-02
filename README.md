@@ -67,7 +67,7 @@ Each check that could not run says so in the "Not checked" list, together with w
 
 - The probes are simple linear models: a logistic regression with a small L2 penalty, fitted by a fixed number of gradient-descent steps. They find a column that separates the classes along one direction; a column that predicts the target only through a non-monotone pattern may score low on the probe (the lookup model is the second measure for that case).
 - The models are fitted on at most 5,000 rows. Larger files use a seeded random sample, and the finding says how many rows of how many were used.
-- Numbers, dates and booleans are standardised, with missing cells set to the mean and flagged by a 0/1 feature; text with at most 10 distinct values is one-hot encoded; text with more values, and constant columns, are not used.
+- Numbers, dates and booleans are standardised with the mean and spread of the training folds, with missing cells set to the training mean and flagged by a 0/1 feature, so a held-out row affects neither its model nor its scaling. Text with at most 10 distinct values is one-hot encoded (the list of values is read from all sampled rows, which uses no label); text with more values, and constant columns, are not used.
 - The leakage probes need a target with exactly two values and at least 10 rows of each; numeric and many-class targets rely on the lookup model alone.
 - Adversarial validation runs only when the file has its own split column, and needs at least 10 training and 10 test rows. The tool's own split is random, so its two sides look alike by construction.
 - A high adversarial AUC says the test rows differ from the training rows; it does not say which side is right, or that the difference matters for the model.

@@ -29,7 +29,7 @@ export function samplingSentence(used: number, total: number, sampled: boolean):
 }
 
 export const ENCODING =
-  `Numbers, dates and booleans are standardised, with missing cells set to the mean and flagged by a 0/1 feature; ` +
+  `Numbers, dates and booleans are standardised with the mean and spread of the training folds, with missing cells set to the training mean and flagged by a 0/1 feature; ` +
   `text with at most ${THRESHOLDS.probeMaxOneHot} distinct values is one-hot encoded (missing is its own value); text with more values is not used.`;
 
 export interface AdversarialResult {
@@ -85,7 +85,7 @@ export function adversarialValidation(ctx: Context): AdversarialResult {
       method:
         `Adversarial validation: a logistic regression is trained to tell test rows from training rows of the split in column "${ctx.split.fromColumn}", ` +
         `using every column except the target and the split column. ${ENCODING} ` +
-        `Scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}): each row is scored by a model that did not see it. ` +
+        `Scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}): each row is scored by a model, and a scaling, fitted without it. ` +
         `AUC 0.5 means the two sides look alike; 1 means they are fully separable. A warning at ${THRESHOLDS.adversarialWarnAuc} or more. ` +
         samplingSentence(rows.length, n, sampled),
       value: `out-of-fold AUC ${auc2(score)} on ${rows.length} rows (${tests} test, ${rows.length - tests} training)`,

@@ -1,11 +1,14 @@
 // A small logistic regression, written out in full, used as a diagnostic probe. No library and no network:
-// it is fitted by batch gradient descent on standardised features inside the worker.
+// it is fitted by batch gradient descent inside the worker, on features scaled with each fold's training rows.
 import { auc } from "./auc.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
 import { MISSING } from "./values.ts";
 
-/** Model inputs built from one column, for the sampled rows only. Each feature has mean 0 and standard deviation 1. */
+/**
+ * Model inputs built from one column, for the sampled rows only, before scaling: numeric values with NaN where a cell
+ * is missing, 0/1 flags and 0/1 one-hot indicators. Scaling happens inside each cross-validation fold.
+ */
 export interface ColumnFeatures {
   column: string;
   /** features[f][i] is feature f on sampled row i. */
@@ -15,48 +18,39 @@ export interface ColumnFeatures {
 /** Why a column gives the model no input, or null when it gives some. */
 export type SkipReason = "constant" | "too many text values" | null;
 
-function standardise(x: Float64Array): Float64Array | null {
-  const n = x.length;
-  let mean = 0;
-  for (let i = 0; i < n; i++) mean += x[i]!;
-  mean /= n || 1;
-  let v = 0;
-  for (let i = 0; i < n; i++) v += (x[i]! - mean) ** 2;
-  const sd = Math.sqrt(v / (n || 1));
-  if (!(sd > 1e-12)) return null;
-  for (let i = 0; i < n; i++) x[i] = (x[i]! - mean) / sd;
-  return x;
+/** True when x takes at least two different values (NaN counts as one value). */
+function varies(x: Float64Array): boolean {
+  for (let i = 1; i < x.length; i++) if (!Object.is(x[i], x[0]) && !(Number.isNaN(x[i]!) && Number.isNaN(x[0]!))) return true;
+  return false;
 }
 
 /**
- * Encodes one column for the sampled rows. Numbers, dates and booleans give their value, with missing or
- * wrongly-typed cells set to the mean, plus a 0/1 "missing" feature when any cell is missing. Text with at most
- * probeMaxOneHot distinct values gives one 0/1 feature per value (missing is its own value). Text with more values
- * is not used. Features that do not vary on the sampled rows are dropped, so a constant column gives none.
+ * Encodes one column for the sampled rows. Numbers, dates and booleans give their value (NaN where a cell is missing
+ * or of another type), plus a 0/1 "missing" feature when any cell is missing. Text with at most probeMaxOneHot
+ * distinct values gives one 0/1 feature per value (missing is its own value). Text with more values is not used.
+ * Features that do not vary on the sampled rows are dropped, so a constant column gives none.
  */
 export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array): { features: ColumnFeatures; skipped: SkipReason } {
   const m = rows.length;
   const out: Float64Array[] = [];
   const keep = (x: Float64Array) => {
-    const s = standardise(x);
-    if (s) out.push(s);
+    if (varies(x)) out.push(x);
   };
   if (p.kind === "number" || p.kind === "date" || p.kind === "boolean") {
     const value = new Float64Array(m);
     const missing = new Float64Array(m);
-    let sum = 0;
     let present = 0;
     for (let i = 0; i < m; i++) {
       const r = rows[i]!;
       if (fitsKind(p.kind, p.kinds[r]!)) {
         value[i] = p.nums[r]!;
-        sum += value[i]!;
         present++;
-      } else missing[i] = 1;
+      } else {
+        value[i] = NaN;
+        missing[i] = 1;
+      }
     }
-    const mean = present ? sum / present : 0;
-    for (let i = 0; i < m; i++) if (missing[i]) value[i] = mean;
-    keep(value);
+    if (present > 0) keep(value);
     if (present < m) keep(missing);
   } else if (p.kind === "text") {
     const index = new Map<string, number>();
@@ -79,6 +73,38 @@ export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array):
     }
   }
   return { features: { column: p.name, features: out }, skipped: out.length ? null : "constant" };
+}
+
+/**
+ * Scales one feature for one fold using the training rows only (train[i] is 1): NaN cells take the training mean,
+ * then every row is shifted and divided so the training rows have mean 0 and standard deviation 1.
+ * Returns null when the feature does not vary on the training rows. Held-out rows never affect the result.
+ */
+export function scaleOnTraining(x: Float64Array, train: ArrayLike<number>): Float64Array | null {
+  const n = x.length;
+  let sum = 0;
+  let present = 0;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (!train[i]) continue;
+    count++;
+    if (!Number.isNaN(x[i]!)) {
+      sum += x[i]!;
+      present++;
+    }
+  }
+  if (count === 0) return null;
+  const fill = present ? sum / present : 0;
+  const out = Float64Array.from(x, (v) => (Number.isNaN(v) ? fill : v));
+  let mean = 0;
+  for (let i = 0; i < n; i++) if (train[i]) mean += out[i]!;
+  mean /= count;
+  let v = 0;
+  for (let i = 0; i < n; i++) if (train[i]) v += (out[i]! - mean) ** 2;
+  const sd = Math.sqrt(v / count);
+  if (!(sd > 1e-12)) return null;
+  for (let i = 0; i < n; i++) out[i] = (out[i]! - mean) / sd;
+  return out;
 }
 
 export interface Logistic {
@@ -145,8 +171,8 @@ export function predictLogit(model: Logistic, X: Float64Array[], n: number): Flo
 }
 
 /**
- * Out-of-fold AUC: for each fold, fit on the other folds and score the rows of this fold only, then compute one AUC
- * over all out-of-fold scores. No row is ever scored by a model that saw it.
+ * Out-of-fold AUC: for each fold, scale the features and fit the model on the other folds, score the rows of this fold
+ * only, then compute one AUC over all out-of-fold scores. No row is scored by a model, or a scaling, that saw it.
  */
 export function crossValidatedAuc(X: Float64Array[], y: Uint8Array, folds: Uint8Array, k: number): number {
   const n = y.length;
@@ -154,7 +180,8 @@ export function crossValidatedAuc(X: Float64Array[], y: Uint8Array, folds: Uint8
   const train = new Uint8Array(n);
   for (let f = 0; f < k; f++) {
     for (let i = 0; i < n; i++) train[i] = folds[i] === f ? 0 : 1;
-    const z = predictLogit(fitLogistic(X, y, train), X, n);
+    const scaled = X.map((x) => scaleOnTraining(x, train)).filter((x): x is Float64Array => x !== null);
+    const z = predictLogit(fitLogistic(scaled, y, train), scaled, n);
     for (let i = 0; i < n; i++) if (folds[i] === f) oof[i] = z[i]!;
   }
   return auc(oof, y);
