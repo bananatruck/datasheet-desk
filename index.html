@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Check a CSV file for label leakage, duplicates and quiet data problems before you train a model on it. Runs in your browser; nothing is uploaded." />
+    <meta name="description" content="Check a CSV file for label leakage, duplicates, train-test drift and quiet data problems before you train a model on it. Small models trained in your browser probe the file; nothing is uploaded." />
     <title>Datasheet Desk - check a CSV before you train on it</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23154a8a'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h5' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E" />
   </head>
@@ -13,7 +13,7 @@
       <div class="wrap">
         <h1>Datasheet Desk</h1>
         <p class="lede">Drop in the CSV file you are about to train a model on. Get the checks a careful reviewer would make, each with its method and the measured value, and a short datasheet to keep with the file.</p>
-        <p class="privacy"><strong>Your file stays in this tab.</strong> A web worker in your browser reads it; there is no server, no upload and no language model.</p>
+        <p class="privacy"><strong>Your file stays in this tab.</strong> A web worker in your browser reads it and trains the small logistic regression models that probe it for leakage and train-test drift; there is no server, no upload and no language model.</p>
       </div>
     </header>
     <main id="main" class="wrap">
@@ -52,7 +52,7 @@
       </section>
     </main>
     <footer class="wrap site-footer">
-      <p>Every number on this page is computed in your browser by plain TypeScript. Thresholds and methods are stated next to each finding. A finding is a measurement or a heuristic, not a verdict.</p>
+      <p>Every number on this page, the models' out-of-fold scores included, is computed in your browser by plain TypeScript. Thresholds and methods are stated next to each finding. A finding is a measurement or a heuristic, not a verdict.</p>
       <p><a href="https://github.com/bananatruck/datasheet-desk">Source code (MIT)</a></p>
     </footer>
     <script type="module" src="/src/main.ts"></script>
