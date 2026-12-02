@@ -44,30 +44,36 @@ export function singleFeatureScore(ctx: Context, p: ColumnProfile): { accuracy: 
   const t = ctx.target!;
   const C = t.labels.length;
   const { keys, count } = featureKeys(ctx, p);
-  const counts = new Int32Array(count * C);
   const classTotals = new Int32Array(C);
   const n = ctx.table.rowCount;
   const isTest = ctx.split.isTest;
+  // Counts per (key, class): a dense array when small, else a map of the pairs that occur.
+  const dense = count * C <= 4_000_000;
+  const counts = dense ? new Int32Array(count * C) : null;
+  const sparse = dense ? null : new Map<number, number>();
   for (let r = 0; r < n; r++) {
     const y = t.codes[r]!;
     if (y < 0 || isTest[r]) continue;
-    counts[keys[r]! * C + y]!++;
+    const cell = keys[r]! * C + y;
+    if (counts) counts[cell]!++;
+    else sparse!.set(cell, (sparse!.get(cell) ?? 0) + 1);
     classTotals[y]!++;
   }
   let majority = 0;
   for (let c = 1; c < C; c++) if (classTotals[c]! > classTotals[majority]!) majority = c;
-  const prediction = new Int32Array(count);
-  for (let k = 0; k < count; k++) {
-    let best = -1;
-    let bestCount = 0;
-    for (let c = 0; c < C; c++) {
-      const v = counts[k * C + c]!;
-      if (v > bestCount) {
-        bestCount = v;
-        best = c;
-      }
+  const prediction = new Int32Array(count).fill(majority);
+  const bestCount = new Int32Array(count);
+  const consider = (cell: number, v: number) => {
+    const k = Math.floor(cell / C);
+    if (v > bestCount[k]!) {
+      bestCount[k] = v;
+      prediction[k] = cell % C;
     }
-    prediction[k] = best === -1 ? majority : best;
+  };
+  if (counts) {
+    for (let cell = 0; cell < counts.length; cell++) if (counts[cell]! > 0) consider(cell, counts[cell]!);
+  } else {
+    for (const [cell, v] of sparse!) consider(cell, v);
   }
   let tested = 0;
   let right = 0;
@@ -142,7 +148,7 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
   const findings: Finding[] = [];
   const scores: LeakageScore[] = [];
   const t = ctx.target;
-  if (!t || t.labels.length < 2 || ctx.table.rowCount < THRESHOLDS.minRowsForChecks || ctx.split.testRows === 0) {
+  if (!t || t.labels.length < 2 || t.labels.length > THRESHOLDS.maxTargetClasses || ctx.table.rowCount < THRESHOLDS.minRowsForChecks || ctx.split.testRows === 0) {
     return { findings, scores };
   }
   for (const p of ctx.profiles) {

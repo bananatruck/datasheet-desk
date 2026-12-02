@@ -101,6 +101,17 @@ describe("label leakage", () => {
     expect(of(r, "identifier-column").map((f) => f.column)).toEqual(["code"]);
   });
 
+  it("skips leakage for a target with more distinct values than it handles, without failing", () => {
+    const r = check(csvOf(["x", "code"], 3000, (i) => [i % 7, `T${i}`]), "code");
+    expect(r.leakageScores).toEqual([]);
+    expect(r.notChecked[0]).toMatch(/3000 distinct values, more than the 1000/);
+  });
+
+  it("handles a header with no rows and a file with one row", () => {
+    expect(check("a,b\n", "b").findings).toEqual([]);
+    expect(check("a,b\n1,2\n", "b").rows).toBe(1);
+  });
+
   it("says what it skipped when there is no target", () => {
     const r = check("a,b\n1,2\n3,4\n", null);
     expect(r.leakageScores).toEqual([]);

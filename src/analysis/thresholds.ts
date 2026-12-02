@@ -8,6 +8,7 @@ export const THRESHOLDS = {
   leakageMinGain: 0.8,
   regressionTargetBins: 5,
   maxCategoricalTargetValues: 20,
+  maxTargetClasses: 1000,
   rewordMinAgreement: 0.99,
   idMinRatio: 0.95,
   idNamedMinRatio: 0.5,

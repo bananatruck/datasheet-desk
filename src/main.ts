@@ -15,7 +15,11 @@ const drop = $<HTMLDivElement>("drop");
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const send = (m: ToWorker) => worker.postMessage(m);
-const today = () => new Date().toISOString();
+// The user's local calendar day, so "dates after today" and the datasheet date match their clock.
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 let markdown = "";
 let currentName = "";
 

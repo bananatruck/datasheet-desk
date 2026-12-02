@@ -43,14 +43,15 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   const tooFew = table.rowCount < THRESHOLDS.minRowsForChecks;
   if (!target) notChecked.push("Label leakage, rewording, conflicting labels, class imbalance and date drift: no target column was chosen.");
   else if (target.labels.length < 2) notChecked.push(`Label leakage and class balance: the target "${target.name}" has fewer than two values.`);
+  else if (target.labels.length > THRESHOLDS.maxTargetClasses) notChecked.push(`Label leakage and rewording: the target "${target.name}" has ${target.labels.length} distinct values, more than the ${THRESHOLDS.maxTargetClasses} these checks handle; it may be an identifier rather than a label.`);
   else if (tooFew) notChecked.push(`Label leakage and identifier columns: the file has fewer than ${THRESHOLDS.minRowsForChecks} rows.`);
   if (target?.binned) notChecked.push("Class imbalance and rewording of the target: the target is numeric and was binned, so there are no classes to compare.");
   if (!profiles.some((p) => p.kind === "date")) notChecked.push("Dates and random splits: no column was recognised as a date (formats read: YYYY-MM-DD, YYYY/MM/DD with optional time, and MM/DD/YYYY).");
   notChecked.push(...ALWAYS_NOT_CHECKED);
 
   const checksRun = [
-    target && target.labels.length >= 2 && !tooFew ? "single-feature leakage" : null,
-    target && !target.binned && target.labels.length >= 2 && !tooFew ? "rewording of the target" : null,
+    target && target.labels.length >= 2 && target.labels.length <= THRESHOLDS.maxTargetClasses && !tooFew ? "single-feature leakage" : null,
+    target && !target.binned && target.labels.length >= 2 && target.labels.length <= THRESHOLDS.maxTargetClasses && !tooFew ? "rewording of the target" : null,
     !tooFew ? "identifier-like columns" : null,
     "exact duplicates",
     "near duplicates",
