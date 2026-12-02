@@ -76,6 +76,20 @@ describe("logistic regression", () => {
     expect(Math.abs(m.weights[0]!)).toBeLessThan(0.2);
   });
 
+  it("converges with many inputs instead of creeping along a tiny step", () => {
+    const rnd = seededRandom(8);
+    const n = 3000;
+    const d = 60;
+    const y = Uint8Array.from({ length: n }, () => (rnd() < 0.3 ? 1 : 0));
+    const X = Array.from({ length: d }, (_, f) => {
+      const x = Float64Array.from({ length: n }, (_, i) => rnd() * 2 - 1 + (f < 5 && y[i] ? 0.4 : 0));
+      return scaleOnTraining(x, new Uint8Array(n).fill(1))!;
+    });
+    const m = fitLogistic(X, y, new Uint8Array(n).fill(1));
+    expect(m.iterations).toBeLessThan(150);
+    for (let f = 0; f < 5; f++) expect(m.weights[f]!).toBeGreaterThan(0.2);
+  });
+
   it("finds a planted leaking column out of fold, and gives about 0.5 for a shuffled label", () => {
     const rnd = seededRandom(9);
     const n = 1000;
