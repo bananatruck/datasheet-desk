@@ -30,7 +30,14 @@ function setBusy(text: string, value: number | null): void {
   document.body.classList.toggle("busy", value !== null);
 }
 
+/** Hides the previous file's results so they are never shown under the new file's name. */
+function clearResults(): void {
+  results.hidden = true;
+  markdown = "";
+}
+
 function load(file: Blob, name: string): void {
+  clearResults();
   currentName = name;
   setBusy(`Reading ${name}...`, 0);
   send({ type: "load", file, name, today: today() });
@@ -86,6 +93,7 @@ window.addEventListener("drop", (e) => {
 for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-sample]")) {
   b.addEventListener("click", async () => {
     const name = b.dataset.sample!;
+    clearResults();
     setBusy(`Loading ${name}...`, 0);
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}samples/${name}`);

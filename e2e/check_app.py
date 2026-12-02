@@ -86,7 +86,8 @@ def main():
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
             check("Label leakage, rewording" in page.locator("#sections").inner_text(), "no target: the skipped checks are listed")
 
-            page.get_by_role("button", name="Clean sample").click()
+            hidden = page.evaluate("document.querySelector('[data-sample=\"churn-clean.csv\"]').click(), document.getElementById('results').hidden")
+            check(hidden, "old results are hidden as soon as another file starts loading")
             page.wait_for_function("document.querySelector('#status').textContent.includes('churn-clean.csv')")
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
             c = counts(page)
