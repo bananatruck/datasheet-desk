@@ -1,6 +1,6 @@
 # Datasheet Desk - Devpost text
 
-Video: https://youtu.be/swPP3S0bH3s
+Video: https://youtu.be/LAosLtkJyXs
 
 ## Try it in two minutes
 
