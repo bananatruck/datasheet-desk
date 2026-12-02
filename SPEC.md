@@ -25,12 +25,14 @@ The train and test split used by the checks is a seeded random 80/20 split by ro
 | Check | Method | Flags when |
 |---|---|---|
 | Single-feature leakage | For each column, a lookup model on one column alone: numbers and dates with more than 50 distinct values are cut into 10 quantile bins learned on the training rows, every other value is its own key, missing is its own value. Each bin predicts the most common target value in training. Measured: held-out accuracy and the majority-class baseline. | accuracy at least 0.95 and normalised gain over the baseline at least 0.8 |
+| Logistic leakage probe | For a two-class target: a logistic regression on one column (numbers standardised with a missing flag, text with at most 10 values one-hot encoded), scored by 5-fold stratified cross-validated AUC (seed 42) on at most 5,000 rows, a seeded sample above that. | out-of-fold AUC at least 0.98 |
 | Rewording of the target | Agreement of the best one-to-one mapping between a column's values and the target's values, over all rows. | agreement at least 0.99, and the column has no more distinct values than the target |
 | Identifier-like column | Distinct values divided by non-missing values, and the column name. | ratio at least 0.95 with at least 20 rows, or a name like `id` or `uuid` with ratio at least 0.5 |
 | Exact duplicate rows | Rows whose cells are identical. | any |
 | Conflicting labels | Rows identical except for the target, with different target values. | any |
 | Near-duplicate rows | Rows identical after normalising: text lower-cased and trimmed with spaces collapsed, numbers rounded to 3 significant figures, identifier-like columns ignored. Exact duplicates are not counted again. | any |
 | Split contamination | For the seeded split: test rows with an exact or near duplicate in training. Also the expected count over random splits, from the size of each duplicate group. If the file has a column named `split`, `set` or `fold` with train and test values, that split is used instead. | any |
+| Adversarial validation | Only when the file has its own split column: a logistic regression on every column except the target and the split learns to tell test rows from training rows; out-of-fold AUC from 5-fold stratified cross-validation, with each column's one-column AUC as evidence. | warning at AUC 0.7 or more, note below |
 | Missing values | Empty cells and the tokens `NA`, `N/A`, `NaN`, `null`, `None`, `?`, `-` (case-insensitive), per column. | warning at 20% or more, note below that |
 | Constant and near-constant | Share of the most common value. | constant: one value; near-constant: at least 0.99 |
 | Mixed types | Each cell classed as integer, decimal, boolean, date or text; the dominant class is the most common. | a number or date column where 0% < other cells < 50% |
@@ -43,7 +45,7 @@ A check that cannot run (no target chosen, fewer than 20 rows, no date column) s
 
 ## Out of scope
 
-- No language model, no server, no upload, no account. The AI connection is that this is tooling for people who build models.
+- No language model, no server, no upload, no account. The only models are the small logistic regressions trained in the browser as probes.
 - Formats other than delimited text (CSV, TSV, semicolon-separated). No Excel, Parquet or JSON.
 - Leakage that needs domain knowledge (a column recorded after the outcome but not predictive on its own), label quality, fairness, privacy and personal data, and anything about the meaning of text columns.
 - Multi-column leakage (two columns that together reveal the target).

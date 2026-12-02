@@ -6,11 +6,16 @@ Every finding states its method and the measured value, and the page writes a sh
 
 Live site: https://bananatruck.github.io/datasheet-desk/ (deployed from `main` by `.github/workflows/pages.yml`).
 
-## Where the AI is, and where it is not
+## Where the AI is
 
-No language model or other AI model is used anywhere in this project, and none is needed.
-Every number is computed by plain TypeScript in your browser.
-The AI connection is the audience: this is tooling for people who build models, aimed at the data problems that make a model look better in testing than it will be in use.
+Small machine-learning models are trained in your browser, inside the page's web worker, as diagnostic instruments:
+
+- Leakage probes: for a two-class target, a logistic regression on each column alone predicts the target, scored by out-of-fold AUC from 5-fold stratified cross-validation. A single column that separates the classes almost perfectly is the leakage signal.
+- Adversarial validation: when the file has its own split column, a logistic regression learns to tell test rows from training rows. A cross-validated AUC near 0.5 means the two sides look alike; a high AUC means the test rows are distinguishable, and the finding names the columns that drive it.
+
+The models are written from scratch in TypeScript (`src/analysis/model.ts`), with no library, and are fitted on the file you drop in; nothing leaves the tab.
+No language model is used anywhere.
+The rest of the checks are plain computations: counts, a one-column lookup model, duplicate keys and distances.
 
 ## Try it in two minutes
 
@@ -36,10 +41,12 @@ The checks use one seeded random 80/20 split by row (seed 42), or the file's own
 | Section | Check | Method, in short |
 |---|---|---|
 | Label leakage | Single-feature leakage | A lookup model that sees one column only, learned on training rows and scored on held-out rows, against always guessing the majority class. Flagged at held-out accuracy 0.95 or more and normalised gain 0.8 or more. Every column's score is shown. |
+| Label leakage | Logistic leakage probe | For a two-class target only: a logistic regression on one column, scored by 5-fold stratified cross-validated AUC. Flagged at out-of-fold AUC 0.98. Shown as "Probe AUC" for every column. |
 | Label leakage | Rewording of the target | Agreement of the best one-to-one pairing of a column's values with the target's values (greedy). Flagged at 0.99. |
 | Label leakage | Identifier-like columns | Distinct values over non-missing values for text and integer columns (0.95), or an id-like name (0.5). |
 | Contamination | Exact duplicates, near duplicates | Identical rows; rows identical after normalising text and rounding numbers to 3 significant figures, ignoring identifier columns. |
 | Contamination | Conflicting labels | Rows identical except for the target, with a different target. |
+| Contamination | Adversarial validation | Only for a file with its own split column: a logistic regression on every column except the target and the split, trained to tell test rows from training rows. Out-of-fold AUC from 5-fold stratified cross-validation, with the one-column AUC of the columns that drive it. A warning at 0.7. |
 | Contamination | Split contamination | Test rows with an exact or near copy among training rows, measured on the split and, for a random split, the expected count over all random splits. |
 | Basics | Missing values, constant and near-constant columns, mixed types, impossible values, class imbalance, rows with the wrong number of fields | See `SPEC.md` for each rule and threshold. |
 | Basics | Dates and random splits | For each date column: total variation distance between the target distribution in the earliest and latest quarter of rows, and the share of test rows dated before the latest training row. |
@@ -55,6 +62,16 @@ Each check that could not run says so in the "Not checked" list, together with w
 - Text is read as UTF-8 only. Dates are recognised in the forms YYYY-MM-DD and YYYY/MM/DD (optional time) and MM/DD/YYYY. Numbers with currency signs or thousands separators count as text, which is how the mixed-type check finds them.
 - The whole file is held in the worker's memory. A 50 MB file with 870,104 rows took 1.3 s to read and 10.2 s to check in headless Chromium on a shared 2-core machine; much larger files may run out of memory.
 - The near-duplicate rule can match two different records by chance when a file has few columns.
+
+## Limitations of the models
+
+- The probes are simple linear models: a logistic regression with a small L2 penalty, fitted by a fixed number of gradient-descent steps. They find a column that separates the classes along one direction; a column that predicts the target only through a non-monotone pattern may score low on the probe (the lookup model is the second measure for that case).
+- The models are fitted on at most 5,000 rows. Larger files use a seeded random sample, and the finding says how many rows of how many were used.
+- Numbers, dates and booleans are standardised, with missing cells set to the mean and flagged by a 0/1 feature; text with at most 10 distinct values is one-hot encoded; text with more values, and constant columns, are not used.
+- The leakage probes need a target with exactly two values and at least 10 rows of each; numeric and many-class targets rely on the lookup model alone.
+- Adversarial validation runs only when the file has its own split column, and needs at least 10 training and 10 test rows. The tool's own split is random, so its two sides look alike by construction.
+- A high adversarial AUC says the test rows differ from the training rows; it does not say which side is right, or that the difference matters for the model.
+- AUCs are shown to two decimals. With a few hundred rows, an AUC within about 0.1 of 0.5 can arise by chance.
 
 ## Run it locally
 
@@ -84,6 +101,7 @@ Set `CHROMIUM_PATH` to use a Chromium you already have.
 - `src/analysis/csv.ts`: an incremental RFC 4180 parser (quotes, doubled quotes, newlines in quotes, CR, LF and CRLF, delimiter sniffing between comma, tab, semicolon and pipe) that accepts text in chunks of any size.
 - `src/load.ts` and `src/worker.ts`: the worker streams the file through a UTF-8 decoder into the parser, builds columns, profiles each column once, and runs the checks; changing the target reruns only the checks.
 - `src/analysis/`: one module per group of checks, a report type, and `datasheet.ts`, which turns a report into Markdown.
+- `src/analysis/auc.ts`, `folds.ts`, `model.ts` and `probes.ts`: the rank-based AUC, the seeded row sample and stratified folds, the logistic regression with its column encoding, and the two model checks.
 - `src/render.ts` and `src/main.ts`: the page, built with DOM calls only (cell text is never parsed as HTML).
 - `.github/workflows/ci.yml` runs lint, type-check, unit tests, build and the browser test on every push.
 

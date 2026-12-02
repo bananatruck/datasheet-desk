@@ -22,8 +22,8 @@ A careful reviewer catches these before training, but most people training on a 
 Datasheet Desk is a browser-only tool for someone about to train a model on a CSV file.
 Drop the file in, pick the target column (it is guessed for you), and get three groups of checks:
 
-- Label leakage: columns that predict the target suspiciously well on their own (held-out accuracy of a one-column lookup model against the majority baseline, shown for every column), columns that restate the target, and identifier-like columns.
-- Train and test contamination: exact duplicates, near duplicates, rows that repeat with a different label, and how many test rows have a copy in training, measured on a seeded split and as an expected count over all random splits.
+- Label leakage: columns that predict the target suspiciously well on their own (held-out accuracy of a one-column lookup model against the majority baseline, and for a two-class target the out-of-fold AUC of a one-column logistic regression probe, both shown for every column), columns that restate the target, and identifier-like columns.
+- Train and test contamination: exact duplicates, near duplicates, rows that repeat with a different label, and how many test rows have a copy in training, measured on a seeded split and as an expected count over all random splits. When the file has its own split column, adversarial validation: a logistic regression trained to tell test rows from training rows, with its cross-validated AUC and the columns that drive it.
 - The basics: missing values per column, constant and near-constant columns, mixed types in one column, impossible values, class imbalance, rows with the wrong number of fields, and date columns where the target changes over time so a random split leaks the future.
 
 Every finding states its method, its threshold and the measured value, with row numbers or example values as evidence.
@@ -34,13 +34,16 @@ Then it writes a short datasheet for the file (what it contains, how it was chec
 
 - TypeScript with no runtime dependencies, built with Vite into a static site for GitHub Pages.
 - An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,104 rows) and fails if any gap between animation frames exceeds 250 ms; the longest gap it measured was 17 ms.
+- The models are tested on synthetic data with a known answer: a planted leaking column is found, an unrelated column scores within 0.1 of AUC 0.5, a shifted test split is detected and a random one is not, and the AUC function matches hand-worked cases with ties.
 - Each check is a small module with unit tests (Vitest). A seeded generator writes the two sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, and that the clean file has no problem and no warning.
 - GitHub Actions runs lint, type-check, unit tests, build and the headless Chromium browser test on every push.
 
 ### Where the AI is
 
-No language model or other AI model is used in the product, and none is needed: every number is computed by plain TypeScript in your browser.
-The AI connection is the audience: this is tooling for people who build models.
+Small models are trained in the browser, on the file itself, as diagnostic instruments: one-column logistic regression probes for label leakage, and an adversarial-validation classifier that tries to tell a file's test rows from its training rows.
+They are written from scratch in TypeScript inside the web worker, with no library; every score is an out-of-fold AUC from seeded 5-fold stratified cross-validation, fitted on at most 5,000 rows (a stated, seeded sample above that).
+No language model is used, and nothing is uploaded.
+These are simple linear probes, not a trained product model: they measure the file, they do not predict anything about it.
 
 ### AI tools used to build it
 
@@ -68,6 +71,7 @@ Simple, stated methods go a long way: a one-column lookup model and a duplicate 
 - A genuinely strong feature is also flagged as single-feature leakage; the finding asks whether the column is known at prediction time.
 - Leakage through two columns together, and leakage that needs domain knowledge, are not found.
 - UTF-8 text files only; the whole file is held in the browser's memory.
+- The models are linear probes fitted on at most 5,000 rows; the leakage probes need a two-class target, and adversarial validation needs a file with its own split column.
 
 ## What's next
 
