@@ -124,7 +124,7 @@ Development tools, none of which is redistributed in source form:
 
 Built from scratch on 2026-12-01 for the AI OpenBuild hackathon.
 Unit tests, lint, type-check, build and the browser test pass locally; see `SPEC.md` for the specification and test plan.
-How it was built, including the AI coding tools used, is stated in `submission/DEVPOST.md`.
+It was built by AI coding agents directed by the author, all during the event window, with no pre-existing code; `submission/DEVPOST.md` says how, and how the models were tested.
 
 ## Licence
 

@@ -12,6 +12,15 @@ Then press "Save datasheet (.md)".
 All three samples are synthetic, generated from fixed seeds by a script in the repository; no outside data is used.
 Your own CSV file works the same way, and it never leaves the browser tab.
 
+## The AI in this project
+
+- Method: small logistic regression models, trained in the browser on the file itself, as diagnostic probes. One-column logistic leakage probes predict a two-class target from each column alone; adversarial validation trains a classifier to tell the file's test rows from its training rows. Every score is an out-of-fold AUC from seeded 5-fold stratified cross-validation, on at most 5,000 rows.
+- Role: they measure the file, they do not predict anything for the user. A probe AUC near 1 for one column is a leakage signal; an adversarial AUC well above 0.5 says the test rows differ from the training rows, and the one-column AUCs name the columns that differ.
+- Code: written from scratch in TypeScript (`src/analysis/model.ts`, `probes.ts`, `auc.ts`, `folds.ts`), running in the page's web worker with no library. No language model is used, and nothing is uploaded.
+- Representative input and output, from the built-in samples:
+  - Input `churn-leaky.csv` (2,000 synthetic customers plus planted copies, target `churned`). Output finding: `"cancellation_date" alone predicts the target suspiciously well`, measured `held-out accuracy 0.998 vs majority baseline 0.802 (normalised gain 0.988) on 415 held-out rows; logistic probe out-of-fold AUC 0.99`.
+  - Input `churn-shifted.csv` (its own `split` column; test rows from a later period with higher prices). Output finding: `A classifier can tell the test rows from the training rows (AUC 1.00)`, measured `out-of-fold AUC 1.00 on 2000 rows (500 test, 1500 training)`, with the evidence `"signup_date" alone: out-of-fold AUC 1.00`, `"monthly_spend" alone: out-of-fold AUC 0.72` and `"plan" alone: out-of-fold AUC 0.60`.
+
 ## Inspiration
 
 Most disappointing models are not caused by the model.
@@ -39,18 +48,6 @@ Then it writes a short datasheet for the file (what it contains, how it was chec
 - Each check is a small module with unit tests (Vitest). A seeded generator writes the three sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, that the clean file has no problem and no warning, and that the shifted split sample gives exactly the adversarial validation warning.
 - GitHub Actions runs lint, type-check, unit tests, build and the headless Chromium browser test on every push.
 
-### Where the AI is
-
-Small models are trained in the browser, on the file itself, as diagnostic instruments: one-column logistic regression probes for label leakage, and an adversarial-validation classifier that tries to tell a file's test rows from its training rows.
-They are written from scratch in TypeScript inside the web worker, with no library; every score is an out-of-fold AUC from seeded 5-fold stratified cross-validation, fitted on at most 5,000 rows (a stated, seeded sample above that).
-No language model is used, and nothing is uploaded.
-These are simple linear probes, not a trained product model: they measure the file, they do not predict anything about it.
-
-### AI tools used to build it
-
-AI coding agents built this project, directed by Kesh, who chose the idea and the scope.
-Tools: Claude (Opus 5.5 agents, with a Fable 5.2 planner).
-
 ## Challenges we ran into
 
 - Quantile bins can straddle a gap in the values, which hid a planted leak in an early test: a column with values 0 to 6 for one class and 100 to 106 for the other scored only 0.89. Columns with 50 or fewer distinct values now keep each value as its own key.
@@ -67,12 +64,18 @@ Tools: Claude (Opus 5.5 agents, with a Fable 5.2 planner).
 
 Simple, stated methods go a long way: a one-column lookup model and a duplicate key catch most of the leakage that ruins beginner projects, and they are easy to explain on screen.
 
-## Limits
+## Limitations and how it was tested
 
+- A known failure case: the probes are linear, so a numeric column whose target is 1 only inside a middle range scores near AUC 0.5 on the probe. Only the one-column lookup model's bins catch it; a unit test pins both halves of that behaviour.
 - A genuinely strong feature is also flagged as single-feature leakage; the finding asks whether the column is known at prediction time.
 - Leakage through two columns together, and leakage that needs domain knowledge, are not found.
-- UTF-8 text files only; the whole file is held in the browser's memory.
-- The models are linear probes fitted on at most 5,000 rows; the leakage probes need a two-class target, and adversarial validation needs a file with its own split column.
+- UTF-8 text files only; the whole file is held in the browser's memory. The models are fitted on at most 5,000 rows; the leakage probes need a two-class target, and adversarial validation needs a file with its own split column.
+- How the main feature was tested: 118 unit tests (Vitest) check the AUC against hand-worked cases with ties, the folds and the seeded sample, that a planted leaking column scores above 0.99 out of fold while a shuffled label stays within 0.08 of 0.5, that a shifted test split is detected and a random one is not, and that every planted problem in the samples is found with its exact count. A headless Chromium test of the production build (24 checks) presses all three sample buttons, checks the findings on screen, saves the datasheet, and reads a generated 50 MB file without blocking the page for 250 ms or more.
+
+## How it was made
+
+Built by AI coding agents directed by the author, Kesh, who chose the idea and the scope; all of it was written during the event window (first commit 2026-12-01), with no pre-existing code.
+Third-party components are development tools only (Vite, Vitest, TypeScript, ESLint with typescript-eslint and globals, @types/node, Playwright for Python), all MIT or Apache-2.0 and listed in the README; the built site ships no third-party runtime library.
 
 ## What's next
 
