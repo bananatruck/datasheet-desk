@@ -23,9 +23,10 @@ The rest of the checks are plain computations: counts, a one-column lookup model
 2. Press **Leaky sample**. You should see 4 problems and 9 warnings, among them a column that is only filled in after a customer churns (held-out accuracy 0.998 on its own), a column that restates the target, and duplicate rows that land on both sides of a split.
 3. Open any finding to read its method and evidence (row numbers and example values).
 4. Press **Clean sample**. It has 0 problems and 0 warnings; the two notes describe the target's class balance and the date column.
-5. Press **Save datasheet (.md)**.
+5. Press **Shifted split sample**. This file carries its own `split` column: its training rows signed up in 2023 and 2024, and its test rows in the first half of 2025, after a price rise of about 15% and a move towards the premium plan. It has 0 problems and 1 warning: adversarial validation tells the test rows from the training rows (out-of-fold AUC 1.00) and names the columns that drive it, `signup_date` (1.00), `monthly_spend` (0.72) and `plan` (0.60).
+6. Press **Save datasheet (.md)**.
 
-Both samples are synthetic: `src/samples/generate.ts` builds them from a fixed seed, and `scripts/make-samples.ts` writes them to `public/samples/`.
+All three samples are synthetic: `src/samples/generate.ts` builds them from fixed seeds, and `scripts/make-samples.ts` writes them to `public/samples/`.
 No outside data is used.
 
 ## Privacy
@@ -93,7 +94,7 @@ pip install playwright==1.63.0 && python -m playwright install chromium
 npm run build && python e2e/check_app.py --large-mb 50
 ```
 
-It serves `dist/` under `/datasheet-desk/`, runs both samples, saves the datasheet, drops a file onto the page, drops a file whose own split has shifted test rows and checks that adversarial validation names the column, checks the layout at 390 pixels wide (including a 150-letter file name), then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
+It serves `dist/` under `/datasheet-desk/`, runs the three samples (checking that the shifted split sample shows the adversarial validation warning and its columns), saves the datasheet, drops a file onto the page, drops a file whose own split has shifted test rows and checks that adversarial validation names the column, checks the layout at 390 pixels wide (including a 150-letter file name), then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
 Set `CHROMIUM_PATH` to use a Chromium you already have.
 
 ## How it works

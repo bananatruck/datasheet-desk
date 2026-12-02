@@ -11,7 +11,7 @@ A student or engineer who is about to train a model on a CSV file they did not b
 ## User flow
 
 1. Open the page. Nothing is uploaded anywhere: the file is read by a web worker in the same tab.
-2. Drop a CSV file on the drop zone, choose one with the file button, or press one of the two sample buttons.
+2. Drop a CSV file on the drop zone, choose one with the file button, or press one of the three sample buttons.
 3. The page shows parsing progress. Parsing runs in a web worker, so the page stays responsive on large files.
 4. The app guesses the target column (a column named like `label`, `target`, `class`, `y` or `outcome`, else the last column that is not a split column) and runs every check. The user can pick another target from a list, and the checks run again.
 5. Findings appear grouped by section: label leakage, train and test contamination, and the basics. Each finding has a severity word (problem, warning or note), the method used, the measured value, and evidence such as row numbers or example values.
@@ -54,8 +54,8 @@ A check that cannot run (no target chosen, fewer than 20 rows, no date column) s
 ## Test plan
 
 - Unit tests (Vitest) for the CSV parser (quotes, escaped quotes, newlines in quotes, CRLF, delimiters, chunked input), type inference, every check, the datasheet text, and the sample generator.
-- The sample generator is seeded and pure. Tests assert that the committed sample files equal the generator's output, that every planted problem in the leaky file is found, and that the clean file has no problem and no warning.
-- A browser test (Python Playwright, headless Chromium) loads the built site, runs both samples, generates a CSV of at least 50 MB on disk with the same generator, drops it in, and measures how long the main thread is blocked while it is parsed. It fails if any gap between animation frames exceeds 250 ms.
+- The sample generator is seeded and pure. Tests assert that the committed sample files equal the generator's output, that every planted problem in the leaky file is found, that the clean file has no problem and no warning, and that the shifted split sample gives exactly one warning, adversarial validation, naming the columns that drift.
+- A browser test (Python Playwright, headless Chromium) loads the built site, runs the three samples, generates a CSV of at least 50 MB on disk with the same generator, drops it in, and measures how long the main thread is blocked while it is parsed. It fails if any gap between animation frames exceeds 250 ms.
 - Layout checked at 1440 and 390 pixels wide.
 - CI runs lint, type-check, unit tests, build and the browser test on every push.
 

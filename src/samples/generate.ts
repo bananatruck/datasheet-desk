@@ -1,9 +1,10 @@
 // Synthetic customer-churn samples. Everything is generated from a seed; no real data is involved.
 // The "clean" kind has no planted problem. The "leaky" kind plants each problem the checks look for,
-// and reports how many of each it planted so the tests can compare.
+// and reports how many of each it planted so the tests can compare. The "shifted" kind carries its own split column
+// whose test rows come from a later period, after a price rise and a move towards the premium plan.
 import { seededRandom } from "../analysis/stats.ts";
 
-export type SampleKind = "clean" | "leaky";
+export type SampleKind = "clean" | "leaky" | "shifted";
 
 export interface Planted {
   exactCopies: number;
@@ -24,6 +25,7 @@ const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 export const HEADERS: Record<SampleKind, string[]> = {
   clean: ["signup_date", "age", "plan", "monthly_spend", "support_calls", "tenure_months", "region", "churned"],
+  shifted: ["signup_date", "age", "plan", "monthly_spend", "support_calls", "tenure_months", "region", "churned", "split"],
   leaky: [
     "customer_id",
     "signup_date",
@@ -50,6 +52,10 @@ export function* sampleLines(kind: SampleKind, n: number, seed: number, planted?
   const p = planted ?? { exactCopies: 0, nearCopies: 0, conflictingLabels: 0, textSpendCells: 0, impossibleAges: 0 };
   const leaky = kind === "leaky";
   yield HEADERS[kind].join(",");
+  if (kind === "shifted") {
+    yield* shiftedRows(n, rand, normal);
+    return;
+  }
   for (let i = 0; i < n; i++) {
     const dayIndex = Math.floor(rand() * SPAN_DAYS);
     const signup = START + dayIndex * DAY;
@@ -117,7 +123,43 @@ export function* sampleLines(kind: SampleKind, n: number, seed: number, planted?
   }
 }
 
-export function generateSample(kind: SampleKind, n = 2000, seed = kind === "clean" ? 7 : 11): { csv: string; planted: Planted } {
+const SEEDS: Record<SampleKind, number> = { clean: 7, leaky: 11, shifted: 13 };
+
+/** Share of the shifted sample's rows in its test split. */
+export const SHIFTED_TEST_SHARE = 0.25;
+/** The shifted sample's test rows sign up from this date on; its training rows sign up before it. */
+export const SHIFTED_TEST_FROM = "2025-01-01";
+/** Prices in the test period, after a rise of about 15%. */
+const LATER_PRICE = [22.99, 45.99, 79.99];
+
+/**
+ * Rows of the shifted sample: the first rows are the training split, signed up in 2023 and 2024; the last
+ * SHIFTED_TEST_SHARE of rows are the test split, signed up in the first half of 2025, when prices had risen and more
+ * customers chose the premium plan. Churn follows the same rule in both periods, so only the inputs drift.
+ */
+function* shiftedRows(n: number, rand: () => number, normal: () => number): Generator<string> {
+  const testFrom = Date.parse(SHIFTED_TEST_FROM);
+  const trainDays = Math.round((testFrom - START) / DAY);
+  const testRows = Math.round(n * SHIFTED_TEST_SHARE);
+  for (let i = 0; i < n; i++) {
+    const test = i >= n - testRows;
+    const signup = test ? testFrom + Math.floor(rand() * (SPAN_DAYS - trainDays)) * DAY : START + Math.floor(rand() * trainDays) * DAY;
+    const age = 18 + Math.floor(rand() * 63);
+    const u = rand();
+    // Training: a third on each plan. Test: 20% basic, 30% standard, 50% premium.
+    const planIndex = test ? (u < 0.2 ? 0 : u < 0.5 ? 1 : 2) : Math.floor(u * 3);
+    const spend = Math.max(5, (test ? LATER_PRICE : PLAN_PRICE)[planIndex]! + normal() * 5);
+    let calls = 0;
+    while (calls < 8 && rand() < 0.45) calls++;
+    const tenure = 1 + Math.floor(rand() * 60);
+    const region = REGIONS[Math.floor(rand() * 4)]!;
+    const logit = -1.0 + 0.55 * calls - 0.04 * tenure + (planIndex === 0 ? 0.4 : 0);
+    const churned = rand() < 1 / (1 + Math.exp(-logit)) ? 1 : 0;
+    yield [iso(signup), age, PLANS[planIndex], spend.toFixed(2), calls, tenure, region, churned, test ? "test" : "train"].join(",");
+  }
+}
+
+export function generateSample(kind: SampleKind, n = 2000, seed = SEEDS[kind]): { csv: string; planted: Planted } {
   const planted: Planted = { exactCopies: 0, nearCopies: 0, conflictingLabels: 0, textSpendCells: 0, impossibleAges: 0 };
   const lines = [...sampleLines(kind, n, seed, planted)];
   return { csv: lines.join("\n") + "\n", planted };
@@ -126,4 +168,5 @@ export function generateSample(kind: SampleKind, n = 2000, seed = kind === "clea
 export const SAMPLE_FILES: Record<SampleKind, string> = {
   clean: "churn-clean.csv",
   leaky: "churn-leaky.csv",
+  shifted: "churn-shifted.csv",
 };

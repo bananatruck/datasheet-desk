@@ -7,8 +7,9 @@ Video: https://youtu.be/swPP3S0bH3s
 Open https://bananatruck.github.io/datasheet-desk/ and press "Leaky sample".
 You should see 4 problems and 9 warnings, each with its method and measured value.
 Then press "Clean sample": 0 problems and 0 warnings.
+Then press "Shifted split sample": a file with its own split column whose test rows come from a later period with higher prices. It shows 1 warning: a classifier tells the test rows from the training rows with out-of-fold AUC 1.00, and the finding names the columns that drive it.
 Then press "Save datasheet (.md)".
-Both samples are synthetic, generated from a fixed seed by a script in the repository; no outside data is used.
+All three samples are synthetic, generated from fixed seeds by a script in the repository; no outside data is used.
 Your own CSV file works the same way, and it never leaves the browser tab.
 
 ## Inspiration
@@ -35,7 +36,7 @@ Then it writes a short datasheet for the file (what it contains, how it was chec
 - TypeScript with no runtime dependencies, built with Vite into a static site for GitHub Pages.
 - An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,168 rows) and fails if any gap between animation frames exceeds 250 ms; the longest gap it measured was 17 ms.
 - The models are tested on synthetic data with a known answer: a planted leaking column is found, an unrelated column scores within 0.1 of AUC 0.5, a shifted test split is detected and a random one is not, and the AUC function matches hand-worked cases with ties.
-- Each check is a small module with unit tests (Vitest). A seeded generator writes the two sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, and that the clean file has no problem and no warning.
+- Each check is a small module with unit tests (Vitest). A seeded generator writes the three sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, that the clean file has no problem and no warning, and that the shifted split sample gives exactly the adversarial validation warning.
 - GitHub Actions runs lint, type-check, unit tests, build and the headless Chromium browser test on every push.
 
 ### Where the AI is

@@ -1,7 +1,7 @@
 """Browser test for the built site: python3 e2e/check_app.py [--large-mb 50]
 
 Serves dist/ under /datasheet-desk/, drives headless Chromium with Playwright, and checks:
-both samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
+the three samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
 and that a large generated file is parsed without blocking the page.
 Set CHROMIUM_PATH to use a specific Chromium build.
 """
@@ -94,6 +94,14 @@ def main():
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
             c = counts(page)
             check("0 problems" in c and "0 warnings" in c, f"clean sample has no problems or warnings ({c})")
+
+            page.get_by_role("button", name="Shifted split sample").click()
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked churn-shifted.csv')")
+            c = counts(page)
+            check(c.startswith("0 problems 1 warning"), f"shifted split sample has 0 problems and 1 warning ({c})")
+            text = page.locator("#sections").text_content()
+            check("A classifier can tell the test rows from the training rows (AUC 1.00)" in text, "shifted split sample: adversarial validation warns")
+            check('"signup_date" alone: out-of-fold AUC 1.00' in text and '"monthly_spend" alone: out-of-fold AUC 0.72' in text, "shifted split sample: the drifting columns are named")
 
             page.evaluate(
                 """async () => { const text = await (await fetch('samples/churn-leaky.csv')).text();
