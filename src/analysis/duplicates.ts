@@ -164,8 +164,12 @@ export function duplicateChecks(ctx: Context): Finding[] {
     findings.push({
       check: "split-contamination",
       section: "contamination",
-      severity: "problem",
-      title: `${leaked} test rows have a copy or near copy in the training rows`,
+      // With no copy in this split, the expected count alone is a warning, and the title says so.
+      severity: leaked > 0 ? "problem" : "warning",
+      title:
+        leaked > 0
+          ? `${leaked} test rows have a copy or near copy in the training rows`
+          : `No test row has a copy in the training rows of this split, but about ${fmt(expected, 1)} would in a typical random split`,
       method:
         `Splits the rows with ${ctx.split.description}, then counts test rows whose exact cells, or near-duplicate key (text normalised, numbers rounded, identifier-like columns ignored), also occur among training rows.` +
         (ctx.split.fromColumn === null

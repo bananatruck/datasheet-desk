@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nameTokens } from "../src/analysis/basics.ts";
-import { findSplitColumn, guessTarget, isIdName } from "../src/analysis/context.ts";
+import { findSplitColumn, guessTarget, isIdName, makeSplit } from "../src/analysis/context.ts";
 import { toMarkdown } from "../src/analysis/datasheet.ts";
 import { totalVariation } from "../src/analysis/dates.ts";
 import { normalisedGain } from "../src/analysis/leakage.ts";
@@ -163,6 +163,22 @@ describe("contamination", () => {
     const r = check(csv, "y");
     expect(of(r, "exact-duplicates")).toEqual([]);
     expect(of(r, "near-duplicates")).toEqual([]);
+  });
+
+  it("does not raise a problem titled with zero copies when only the expected count is high", () => {
+    // Find rows that the seeded split puts in training, and duplicate one of them onto another training row.
+    const base = csvOf(["a", "b"], 60, (i) => [i, i * 3]).split("\n");
+    const t = tableFromText(base.join("\n"));
+    const r0 = analyse(t, 1, { fileName: "t.csv", today });
+    expect(r0.findings.filter((f) => f.check === "split-contamination")).toEqual([]);
+    const split = makeSplit(t, null);
+    const train = [...split.isTest.keys()].filter((r) => !split.isTest[r]);
+    const lines = [...base];
+    lines[train[1]! + 1] = lines[train[0]! + 1]!;
+    lines[train[2]! + 1] = lines[train[0]! + 1]!;
+    const [f] = of(check(lines.join("\n"), "b"), "split-contamination");
+    expect(f!.severity).toBe("warning");
+    expect(f!.title).toMatch(/^No test row has a copy in the training rows of this split, but about 0\.6 would in a typical random split$/);
   });
 
   it("reports nothing for a file without duplicates", () => {
