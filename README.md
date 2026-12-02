@@ -60,7 +60,7 @@ Each check that could not run says so in the "Not checked" list, together with w
 - High-cardinality numbers and dates are cut into 10 quantile bins; a bin can straddle a gap in the values, which lowers the measured accuracy. Columns with 50 or fewer distinct values keep each value.
 - Numeric targets with more than 20 values are cut into 5 quantile bins for the leakage check. Targets with more than 1,000 distinct values are not checked for leakage.
 - Text is read as UTF-8 only; bytes that are not valid UTF-8 are counted and reported as a warning with their row numbers. Dates are recognised in the forms YYYY-MM-DD and YYYY/MM/DD (optional time) and MM/DD/YYYY. Numbers with currency signs or thousands separators count as text, which is how the mixed-type check finds them.
-- The whole file is held in the worker's memory. A 50 MB file with 870,104 rows took 1.3 s to read and 10.2 s to check in headless Chromium on a shared 2-core machine; much larger files may run out of memory.
+- The whole file is held in the worker's memory. A 50 MB file with 870,168 rows took 1.4 s to read and 12.4 s to check (model probes included) in headless Chromium on a shared 2-core machine; much larger files may run out of memory.
 - The near-duplicate rule can match two different records by chance when a file has few columns.
 
 ## Limitations of the models

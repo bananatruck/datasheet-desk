@@ -33,7 +33,7 @@ Then it writes a short datasheet for the file (what it contains, how it was chec
 ## How we built it
 
 - TypeScript with no runtime dependencies, built with Vite into a static site for GitHub Pages.
-- An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,104 rows) and fails if any gap between animation frames exceeds 250 ms; the longest gap it measured was 17 ms.
+- An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,168 rows) and fails if any gap between animation frames exceeds 250 ms; the longest gap it measured was 17 ms.
 - The models are tested on synthetic data with a known answer: a planted leaking column is found, an unrelated column scores within 0.1 of AUC 0.5, a shifted test split is detected and a random one is not, and the AUC function matches hand-worked cases with ties.
 - Each check is a small module with unit tests (Vitest). A seeded generator writes the two sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, and that the clean file has no problem and no warning.
 - GitHub Actions runs lint, type-check, unit tests, build and the headless Chromium browser test on every push.
