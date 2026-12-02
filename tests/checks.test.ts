@@ -216,6 +216,13 @@ describe("basics", () => {
     expect(f!.evidence).toEqual(['"1,234" (row 4)', '"$5" (row 10)']);
   });
 
+  it("states the decimal comma rule in a semicolon-separated file's mixed-type method", () => {
+    const csv = "price;y\n" + Array.from({ length: 30 }, (_, i) => `${i === 2 ? "$5" : `${i},5`};${i % 2}`).join("\n");
+    const [f] = of(check(csv, "y"), "mixed-types");
+    expect(f!.method).toMatch(/in this semicolon-separated file "1,5" is the decimal 1\.5\.$/);
+    expect(f!.evidence).toEqual(['"$5" (row 3)']);
+  });
+
   it("applies name rules for impossible values", () => {
     const r = check(csvOf(["age", "pct_done", "lat", "y"], 30, (i) => [i === 2 ? 140 : 30, i === 5 ? 101 : 50, i === 7 ? -91 : 10, i % 2]), "y");
     expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 rows", "pct_done:1 rows", "lat:1 rows"]);

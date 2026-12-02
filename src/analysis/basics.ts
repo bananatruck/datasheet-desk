@@ -155,7 +155,10 @@ export function basicChecks(ctx: Context): Finding[] {
           title: `"${p.name}" is a ${p.kind} column with ${other} cells of another type`,
           method:
             `Each cell is classed as integer, decimal, boolean, date or text; the column's type is the most common class among non-missing cells. ` +
-            `Flagged when other classes make up more than 0% and less than ${pct(THRESHOLDS.mixedTypeMaxShare)}. Values such as "$45.10" or "1,234" count as text.`,
+            `Flagged when other classes make up more than 0% and less than ${pct(THRESHOLDS.mixedTypeMaxShare)}. ` +
+            (ctx.table.delimiter === ";"
+              ? `Values such as "$45.10" or "1.234,5" count as text; in this semicolon-separated file "1,5" is the decimal 1.5.`
+              : `Values such as "$45.10" or "1,234" count as text.`),
           value: `${other} of ${p.nonMissing} non-missing cells (${pct(share)}): ${kinds.join(", ")}`,
           evidence: sampleValues(ctx, p, (r) => p.kinds[r] !== MISSING && !fitsKind(p.kind, p.kinds[r]!), true),
         });
