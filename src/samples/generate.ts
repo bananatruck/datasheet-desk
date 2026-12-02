@@ -105,8 +105,8 @@ export function* sampleLines(kind: SampleKind, n: number, seed: number, planted?
       p.textSpendCells += textSpend;
     }
     if (i % 197 === 11 && !spendText.startsWith("$")) {
-      // Same customer entered again: new id, capitalised plan, spend off by a tenth of a cent.
-      yield cells(`C${String(900000 + i)}`, PLANS[planIndex]!.toUpperCase(), (spend + 0.001).toFixed(3), churned);
+      // Same customer entered again: a new id from its own "D" range, so it never equals another customer's id; capitalised plan, spend off by a tenth of a cent.
+      yield cells(`D${String(100000 + i)}`, PLANS[planIndex]!.toUpperCase(), (spend + 0.001).toFixed(3), churned);
       p.nearCopies++;
     }
     if (i % 661 === 13) {
