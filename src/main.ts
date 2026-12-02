@@ -33,10 +33,11 @@ function setBusy(text: string, value: number | null): void {
   document.body.classList.toggle("busy", value !== null);
 }
 
-/** Hides the previous file's results so they are never shown under the new file's name. */
+/** Hides the previous file's results, and its copy message, so they are never shown under the new file's name. */
 function clearResults(): void {
   results.hidden = true;
   markdown = "";
+  $("copied").textContent = "";
 }
 
 function load(file: Blob, name: string): void {
@@ -53,6 +54,8 @@ function showReport(report: Report, header: string[], target: number | null, par
   $("sections").replaceChildren(renderSections(report));
   markdown = toMarkdown(report);
   datasheet.textContent = markdown;
+  // A "Copied." message describes the datasheet that was copied, not this one.
+  $("copied").textContent = "";
   results.hidden = false;
   setBusy(`Checked ${report.fileName}: ${severityCount(report, "problem")}, ${severityCount(report, "warning")}.`, null);
 }
