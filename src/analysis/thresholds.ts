@@ -1,0 +1,23 @@
+// Every threshold a check uses. The datasheet prints these values, so changing one here changes the report text too.
+export const THRESHOLDS = {
+  splitSeed: 42,
+  testFraction: 0.2,
+  leakageBins: 10,
+  leakageMinAccuracy: 0.95,
+  leakageMinGain: 0.8,
+  regressionTargetBins: 5,
+  maxCategoricalTargetValues: 20,
+  rewordMinAgreement: 0.99,
+  idMinRatio: 0.95,
+  idNamedMinRatio: 0.5,
+  minRowsForChecks: 20,
+  nearDuplicateSignificantFigures: 3,
+  missingWarnShare: 0.2,
+  nearConstantShare: 0.99,
+  mixedTypeMaxShare: 0.5,
+  imbalanceMinShare: 0.1,
+  dateDriftMinDistance: 0.1,
+  minDatedRows: 40,
+  earliestPlausibleDate: "1900-01-01",
+  maxEvidence: 5,
+} as const;
