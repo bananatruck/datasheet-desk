@@ -65,3 +65,46 @@ describe("adversarial validation of the file's own split", () => {
     expect(shiftFinding(check(csv, "y"))).toEqual(shiftFinding(check(csv, "y")));
   });
 });
+
+describe("logistic leakage probes", () => {
+  /** "leak" follows the label with a little noise; "noise" does not; "shuffled" is a label drawn independently. */
+  function labelled(n: number): string {
+    const rnd = seededRandom(17);
+    const lines = ["leak,noise,shuffled,y"];
+    for (let i = 0; i < n; i++) {
+      const y = rnd() < 0.4 ? 1 : 0;
+      lines.push([(y * 2 + rnd() * 0.5).toFixed(4), rnd().toFixed(4), rnd() < 0.4 ? "a" : "b", y].join(","));
+    }
+    return lines.join("\n");
+  }
+
+  it("finds a planted leaking column and states both measures in the finding", () => {
+    const r = check(labelled(600), "y");
+    const s = r.leakageScores.find((x) => x.column === "leak")!;
+    expect(s.probeAuc).toBeGreaterThanOrEqual(0.98);
+    const f = r.findings.find((x) => x.check === "single-feature-leakage")!;
+    expect(f.column).toBe("leak");
+    expect(f.value).toMatch(/; logistic probe out-of-fold AUC 1\.00$/);
+    expect(f.method).toMatch(/Second measure: A logistic regression on this column alone, scored by 5-fold stratified cross-validation/);
+  });
+
+  it("gives about 0.5 for columns unrelated to the label", () => {
+    const r = check(labelled(600), "y");
+    for (const c of ["noise", "shuffled"]) {
+      expect(Math.abs(r.leakageScores.find((x) => x.column === c)!.probeAuc - 0.5)).toBeLessThan(0.1);
+    }
+  });
+
+  it("explains that the probes need a two-class target", () => {
+    const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},${["a", "b", "c"][i % 3]}`).join("\n");
+    const r = check(csv, "y");
+    expect(r.leakageScores.every((s) => Number.isNaN(s.probeAuc))).toBe(true);
+    expect(r.notChecked.some((s) => /^Logistic leakage probes: they need a target with exactly two values, and "y" has 3;/.test(s))).toBe(true);
+  });
+
+  it("says there are not enough rows to tell when a class is too small", () => {
+    const csv = "x,y\n" + Array.from({ length: 40 }, (_, i) => `${i},${i < 5 ? 1 : 0}`).join("\n");
+    const r = check(csv, "y");
+    expect(r.notChecked).toContain("Logistic leakage probes: not enough rows to tell (each target value needs at least 10 rows).");
+  });
+});

@@ -2,6 +2,7 @@ import { binOf, quantileCuts } from "./stats.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
 import { MISSING } from "./values.ts";
+import { auc2, leakageProbes } from "./probes.ts";
 import { fmt, pct, type Context, type Finding, type LeakageScore } from "./types.ts";
 
 /**
@@ -144,13 +145,14 @@ const LEAK_METHOD =
   `Numbers and dates with more than ${THRESHOLDS.leakageMaxExactValues} distinct values are cut into ${THRESHOLDS.leakageBins} quantile bins; every other value is its own key, and missing counts as a value. ` +
   `Flagged when held-out accuracy is at least ${THRESHOLDS.leakageMinAccuracy} and the normalised gain over always predicting the majority class is at least ${THRESHOLDS.leakageMinGain}.`;
 
-export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[] } {
+export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[]; probesSkipped: string | null } {
   const findings: Finding[] = [];
   const scores: LeakageScore[] = [];
   const t = ctx.target;
   if (!t || t.labels.length < 2 || t.labels.length > THRESHOLDS.maxTargetClasses || ctx.table.rowCount < THRESHOLDS.minRowsForChecks || ctx.split.testRows === 0) {
-    return { findings, scores };
+    return { findings, scores, probesSkipped: null };
   }
+  const probes = leakageProbes(ctx);
   for (const p of ctx.profiles) {
     if (p.index === t.index || p.index === ctx.splitColumn) continue;
     const reword = t.binned ? null : rewordingAgreement(ctx, p);
@@ -171,8 +173,10 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     }
     const s = singleFeatureScore(ctx, p);
     const gain = normalisedGain(s.accuracy, s.baseline);
-    const flagged = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
-    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, flagged });
+    const probeAuc = probes.auc.get(p.name) ?? NaN;
+    const byLookup = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
+    const flagged = byLookup || probeAuc >= THRESHOLDS.probeLeakAuc;
+    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, flagged });
     if (flagged && !isReword) {
       findings.push({
         check: "single-feature-leakage",
@@ -180,8 +184,10 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         severity: "problem",
         column: p.name,
         title: `"${p.name}" alone predicts the target suspiciously well`,
-        method: LEAK_METHOD,
-        value: `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows`,
+        method: LEAK_METHOD + (probes.method ? ` Second measure: ${probes.method}` : ""),
+        value:
+          `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows` +
+          (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : ""),
         evidence: [
           p.missing > 0 ? `${p.missing} missing cells in this column; whether a value is missing can itself carry the label` : `no missing cells`,
           `ask whether this column is known at prediction time, before the outcome happens`,
@@ -190,5 +196,5 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     }
   }
   scores.sort((a, b) => b.gain - a.gain || b.accuracy - a.accuracy);
-  return { findings, scores };
+  return { findings, scores, probesSkipped: probes.skipped };
 }

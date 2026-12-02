@@ -96,3 +96,41 @@ export function adversarialValidation(ctx: Context): AdversarialResult {
     },
   };
 }
+
+export interface LeakageProbes {
+  /** Out-of-fold AUC per column name; absent for a column that gives the model no input. */
+  auc: Map<string, number>;
+  /** How the probes were fitted, for the finding's method. */
+  method: string;
+  /** Set when the probes could not run, for the "not checked" list. */
+  skipped: string | null;
+}
+
+/**
+ * Leakage probes for a two-class target: for each column, a logistic regression on that column alone predicts the
+ * target, scored by out-of-fold AUC. A single column that separates the classes almost perfectly is the leakage signal.
+ */
+export function leakageProbes(ctx: Context): LeakageProbes {
+  const t = ctx.target;
+  const none = (skipped: string): LeakageProbes => ({ auc: new Map(), method: "", skipped });
+  if (!t) return none("Logistic leakage probes: no target column was chosen.");
+  if (t.binned || t.labels.length !== 2) {
+    return none(`Logistic leakage probes: they need a target with exactly two values, and "${t.name}" has ${t.labels.length}${t.binned ? " bins" : ""}; the lookup model's accuracy against the majority baseline is the leakage measure there.`);
+  }
+  const candidates: number[] = [];
+  for (let r = 0; r < ctx.table.rowCount; r++) if (t.codes[r]! >= 0) candidates.push(r);
+  const { rows, sampled } = probeRows(candidates);
+  const y = Uint8Array.from(rows, (r) => t.codes[r]!);
+  if (!enoughRows(y)) return none(`Logistic leakage probes: not enough rows to tell (each target value needs at least ${2 * K} rows).`);
+  const folds = stratifiedFolds(y, K, THRESHOLDS.probeSeed);
+  const auc = new Map<string, number>();
+  for (const p of ctx.profiles) {
+    if (p.index === t.index || p.index === ctx.splitColumn) continue;
+    const { features, skipped } = encodeColumn(p, ctx.table.columns[p.index]!, rows);
+    if (!skipped) auc.set(p.name, crossValidatedAuc(features.features, y, folds, K));
+  }
+  const method =
+    `A logistic regression on this column alone, scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}) as out-of-fold AUC; ` +
+    `flagged at ${THRESHOLDS.probeLeakAuc} or more. ${ENCODING} ${samplingSentence(rows.length, candidates.length, sampled)}`;
+  return { auc, method, skipped: null };
+}
