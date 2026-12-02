@@ -103,6 +103,19 @@ def main():
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked dropped.csv')")
             check("4 problems" in counts(page), "a file dropped outside the drop zone is checked")
 
+            # A file with its own split, where the test rows' "x" is shifted: adversarial validation must warn and name "x".
+            page.evaluate(
+                """() => { const lines = ['x,z,y,split']; let s = 7;
+                const r = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+                for (let i = 0; i < 600; i++) { const t = i % 4 === 0;
+                  lines.push([(r() * 3 + (t ? 2 : 0)).toFixed(3), r().toFixed(3), r() < 0.5 ? 1 : 0, t ? 'test' : 'train'].join(',')); }
+                const dt = new DataTransfer(); dt.items.add(new File([lines.join('\\n')], 'shifted.csv', { type: 'text/csv' }));
+                document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
+            )
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked shifted.csv')")
+            text = page.locator("#sections").text_content()
+            check("A classifier can tell the test rows from the training rows" in text and '"x" alone: out-of-fold AUC' in text, "adversarial validation warns about a shifted split and names the column")
+
             page.set_viewport_size({"width": 390, "height": 844})
             overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             check(overflow <= 0, f"no horizontal scroll at 390 px (overflow {overflow})")
