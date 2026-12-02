@@ -10,8 +10,9 @@ export type CellKind = 0 | 1 | 2 | 3 | 4 | 5;
 export const MISSING_TOKENS = ["", "na", "n/a", "nan", "null", "none", "?", "-"];
 const missingSet = new Set(MISSING_TOKENS);
 
-const INT_RE = /^[+-]?\d+$/;
-const DEC_RE = /^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?$/;
+// A whole part with a leading zero (00123, 007.5) is a code such as a postcode or an id, not a number, so it stays text.
+const INT_RE = /^[+-]?(?:0|[1-9]\d*)$/;
+const DEC_RE = /^[+-]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const BOOL_RE = /^(?:true|false|yes|no)$/i;
 const ISO_DATE_RE = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const US_DATE_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;

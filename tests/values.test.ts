@@ -20,6 +20,15 @@ describe("cell classification", () => {
     expect(classify("NA")[0]).toBe(MISSING);
   });
 
+  it("keeps codes with leading zeros as text, so 00123 and 123 stay different values", () => {
+    expect(classify("00123")[0]).toBe(TEXT);
+    expect(classify("007.5")[0]).toBe(TEXT);
+    expect(classify("0")).toEqual([INTEGER, 0]);
+    expect(classify("-0")[0]).toBe(INTEGER);
+    expect(classify("0.25")).toEqual([DECIMAL, 0.25]);
+    expect(classify("10")).toEqual([INTEGER, 10]);
+  });
+
   it("rejects impossible calendar dates", () => {
     expect(parseDate("2023-02-30")).toBeNaN();
     expect(parseDate("2024-02-29")).toBe(Date.UTC(2024, 1, 29));
