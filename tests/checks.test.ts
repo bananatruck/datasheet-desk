@@ -221,6 +221,11 @@ describe("basics", () => {
     expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 rows", "pct_done:1 rows", "lat:1 rows"]);
   });
 
+  it("applies every rule whose word is in the column name", () => {
+    const r = check(csvOf(["amount_pct", "y"], 30, (i) => [i === 4 ? 140 : 20, i % 2]), "y");
+    expect(of(r, "impossible-values").map((f) => f.method)).toEqual([expect.stringMatching(/a percentage outside 0 to 100/)]);
+  });
+
   it("flags dates after the day of the check and placeholder dates", () => {
     const r = check(csvOf(["when", "y"], 30, (i) => [i === 1 ? "2031-01-01" : i === 2 ? "1899-12-31" : "2024-05-05", i % 2]), "y");
     expect(of(r, "impossible-values")[0]!.value).toBe("2 rows");

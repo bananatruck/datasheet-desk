@@ -147,7 +147,7 @@ export function basicChecks(ctx: Context): Finding[] {
       }
     }
 
-    // Impossible values.
+    // Impossible values: every rule whose word appears in the column name is applied.
     if (p.kind === "number") {
       const words = nameTokens(p.name);
       for (const rule of RULES) {
@@ -167,7 +167,6 @@ export function basicChecks(ctx: Context): Finding[] {
             evidence: sampleValues(ctx, p, bad, true),
           });
         }
-        break;
       }
     }
     if (p.kind === "date") {
