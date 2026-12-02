@@ -83,28 +83,31 @@ export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array):
  */
 export function scaleOnTraining(x: Float64Array, train: ArrayLike<number>): Float64Array | null {
   const n = x.length;
-  let sum = 0;
+  // Sums and squares are taken in units of the largest training magnitude, so they stay finite for values near 1e308.
+  let unit = 0;
   let present = 0;
   let count = 0;
   for (let i = 0; i < n; i++) {
     if (!train[i]) continue;
     count++;
     if (!Number.isNaN(x[i]!)) {
-      sum += x[i]!;
+      unit = Math.max(unit, Math.abs(x[i]!));
       present++;
     }
   }
-  if (count === 0) return null;
-  const fill = present ? sum / present : 0;
+  if (count === 0 || !(unit > 0)) return null;
+  let sum = 0;
+  for (let i = 0; i < n; i++) if (train[i] && !Number.isNaN(x[i]!)) sum += x[i]! / unit;
+  const fill = present ? (sum / present) * unit : 0;
   const out = Float64Array.from(x, (v) => (Number.isNaN(v) ? fill : v));
   let mean = 0;
-  for (let i = 0; i < n; i++) if (train[i]) mean += out[i]!;
+  for (let i = 0; i < n; i++) if (train[i]) mean += out[i]! / unit;
   mean /= count;
   let v = 0;
-  for (let i = 0; i < n; i++) if (train[i]) v += (out[i]! - mean) ** 2;
+  for (let i = 0; i < n; i++) if (train[i]) v += (out[i]! / unit - mean) ** 2;
   const sd = Math.sqrt(v / count);
-  if (!(sd > 1e-12)) return null;
-  for (let i = 0; i < n; i++) out[i] = (out[i]! - mean) / sd;
+  if (!(sd * unit > 1e-12)) return null;
+  for (let i = 0; i < n; i++) out[i] = (out[i]! / unit - mean) / sd;
   return out;
 }
 

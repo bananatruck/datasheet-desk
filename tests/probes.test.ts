@@ -226,6 +226,16 @@ describe("a number too large for a double", () => {
     expect(f.severity).toBe("warning");
     expect(f.evidence[0]).toMatch(/^"x" alone: out-of-fold AUC (0\.9\d|1\.00)$/);
   });
+
+  it("still separates the split when a column's values are so large their squares overflow", () => {
+    const lines = ["x,z,y,split"];
+    for (let i = 0; i < 400; i++) {
+      const test = i % 4 === 0;
+      lines.push(`${test ? "1e200" : "-1e200"},${Math.cos(i * 3).toFixed(3)},${i % 2},${test ? "test" : "train"}`);
+    }
+    const f = shiftFinding(check(lines.join("\n"), "y"))!;
+    expect(f.evidence[0]).toBe('"x" alone: out-of-fold AUC 1.00');
+  });
 });
 
 describe("a column named like a split that is not used as one", () => {
