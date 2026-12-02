@@ -27,6 +27,7 @@ export const THRESHOLDS = {
   probeFolds: 5,
   probeMaxRows: 5000,
   probeIterations: 150,
+  probeTolerance: 0.0001,
   probeL2: 0.001,
   probeMaxOneHot: 10,
   adversarialWarnAuc: 0.7,

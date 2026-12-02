@@ -65,7 +65,7 @@ Each check that could not run says so in the "Not checked" list, together with w
 
 ## Limitations of the models
 
-- The probes are simple linear models: a logistic regression with a small L2 penalty, fitted by a fixed number of gradient-descent steps. They only see a relationship that rises or falls steadily with a column's value: a numeric column whose target is 1 only inside a middle range scores near AUC 0.5 on the probe, and only the lookup model's bins catch it (a test pins this).
+- The probes are simple linear models: a logistic regression with a small L2 penalty, fitted by gradient descent that stops when no gradient component is above 0.0001, or after 150 steps. They only see a relationship that rises or falls steadily with a column's value: a numeric column whose target is 1 only inside a middle range scores near AUC 0.5 on the probe, and only the lookup model's bins catch it (a test pins this).
 - The models are fitted on at most 5,000 rows. Larger files use a seeded random sample, and the finding says how many rows of how many were used.
 - Numbers, dates and booleans are standardised with the mean and spread of the training folds, with missing cells set to the training mean and flagged by a 0/1 feature, so a held-out row affects neither its model nor its scaling. Text with at most 10 distinct values is one-hot encoded (the list of values is read from all sampled rows, which uses no label); text with more values, and constant columns, are not used.
 - The leakage probes need a target with exactly two values and at least 10 rows of each; numeric and many-class targets rely on the lookup model alone.

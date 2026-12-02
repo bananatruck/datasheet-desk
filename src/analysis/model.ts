@@ -110,12 +110,15 @@ export function scaleOnTraining(x: Float64Array, train: ArrayLike<number>): Floa
 export interface Logistic {
   weights: Float64Array;
   bias: number;
+  /** Gradient steps taken: fewer than probeIterations when the gradient fell below probeTolerance first. */
+  iterations: number;
 }
 
 /**
  * Fits a logistic regression with a small L2 penalty on the rows where train[i] is 1, by batch gradient descent.
  * The step size 4 / (features + 1) is safe for standardised features: the loss curvature is at most a quarter of the
- * sum of the squared feature scales.
+ * sum of the squared feature scales. It stops when no gradient component is above probeTolerance, or after
+ * probeIterations steps; both are fixed, so the same input always gives the same model.
  */
 export function fitLogistic(X: Float64Array[], y: ArrayLike<number>, train: ArrayLike<number>): Logistic {
   const d = X.length;
@@ -124,7 +127,7 @@ export function fitLogistic(X: Float64Array[], y: ArrayLike<number>, train: Arra
   let b = 0;
   let count = 0;
   for (let i = 0; i < n; i++) if (train[i]) count++;
-  if (count === 0) return { weights: w, bias: 0 };
+  if (count === 0) return { weights: w, bias: 0, iterations: 0 };
   const step = 4 / (d + 1);
   const l2 = THRESHOLDS.probeL2;
   const z = new Float64Array(n);
@@ -153,10 +156,13 @@ export function fitLogistic(X: Float64Array[], y: ArrayLike<number>, train: Arra
       for (let i = 0; i < n; i++) s += z[i]! * x[i]!;
       g[f] = s / count + l2 * w[f]!;
     }
+    let largest = Math.abs(gb / count);
+    for (let f = 0; f < d; f++) largest = Math.max(largest, Math.abs(g[f]!));
+    if (largest < THRESHOLDS.probeTolerance) return { weights: w, bias: b, iterations: it };
     for (let f = 0; f < d; f++) w[f]! -= step * g[f]!;
     b -= (step * gb) / count;
   }
-  return { weights: w, bias: b };
+  return { weights: w, bias: b, iterations: THRESHOLDS.probeIterations };
 }
 
 /** The model's log-odds for every row. */

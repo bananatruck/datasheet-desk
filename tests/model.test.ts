@@ -66,6 +66,16 @@ describe("logistic regression", () => {
     expect(z[x.indexOf(Math.max(...x))]!).toBeGreaterThan(0);
   });
 
+  it("stops once the gradient is flat instead of always running every step", () => {
+    const rnd = seededRandom(4);
+    const n = 2000;
+    const x = Float64Array.from({ length: n }, () => rnd() * 2 - 1);
+    const y = Uint8Array.from({ length: n }, () => (rnd() < 0.5 ? 1 : 0));
+    const m = fitLogistic([x], y, new Uint8Array(n).fill(1));
+    expect(m.iterations).toBeLessThan(40);
+    expect(Math.abs(m.weights[0]!)).toBeLessThan(0.2);
+  });
+
   it("finds a planted leaking column out of fold, and gives about 0.5 for a shuffled label", () => {
     const rnd = seededRandom(9);
     const n = 1000;
