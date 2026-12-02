@@ -20,12 +20,17 @@ export class TableBuilder {
 
   add(row: string[]): void {
     if (this.header === null) {
-      const seen = new Map<string, number>();
-      this.header = row.map((raw, i) => {
-        let name = raw.trim() || `column_${i + 1}`;
-        const n = seen.get(name) ?? 0;
-        seen.set(name, n + 1);
-        if (n > 0) name = `${name}_${n + 1}`;
+      // A repeated name gets the smallest suffix _2, _3, ... that is neither in the header nor already given out.
+      const bases = row.map((raw, i) => raw.trim() || `column_${i + 1}`);
+      const all = new Set(bases);
+      const used = new Set<string>();
+      this.header = bases.map((base) => {
+        let name = base;
+        for (let k = 2; used.has(name); k++) {
+          name = `${base}_${k}`;
+          if (all.has(name)) name = base;
+        }
+        used.add(name);
         return name;
       });
       this.columns = this.header.map(() => []);

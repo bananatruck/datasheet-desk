@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CsvParser, parseCsv, sniffDelimiter } from "../src/analysis/csv.ts";
+import { tableFromText } from "../src/analysis/table.ts";
 
 function chunked(text: string, size: number): string[][] {
   const rows: string[][] = [];
@@ -52,5 +53,13 @@ describe("csv parser", () => {
 
   it("keeps an unterminated quoted field at the end", () => {
     expect(parseCsv('a,b\n1,"open').rows).toEqual([["a", "b"], ["1", "open"]]);
+  });
+});
+
+describe("header names", () => {
+  it("gives every column a distinct name, even when a suffix it makes is already taken", () => {
+    expect(tableFromText("a,a_2,a\n1,2,3\n").header).toEqual(["a", "a_2", "a_3"]);
+    expect(tableFromText("a,a,a_2\n1,2,3\n").header).toEqual(["a", "a_3", "a_2"]);
+    expect(tableFromText(",column_1, x \n1,2,3\n").header).toEqual(["column_1", "column_1_2", "x"]);
   });
 });
