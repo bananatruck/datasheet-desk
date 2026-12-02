@@ -132,6 +132,15 @@ def main():
             text = page.locator("#sections").text_content()
             check("A classifier can tell the test rows from the training rows" in text and '"x" alone: out-of-fold AUC' in text, "adversarial validation warns about a shifted split and names the column")
 
+            page.evaluate(
+                """() => { const bytes = new Uint8Array(200); bytes.set([0x50, 0x4b, 0x03, 0x04]);
+                const dt = new DataTransfer(); dt.items.add(new File([bytes], 'book.xlsx'));
+                document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
+            )
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Could not check')")
+            status = page.locator("#status").inner_text()
+            check("Excel workbook (.xlsx)" in status and page.locator("#results").is_hidden(), f"an Excel workbook is refused with a message ({status})")
+
             page.set_viewport_size({"width": 390, "height": 844})
             overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             check(overflow <= 0, f"no horizontal scroll at 390 px (overflow {overflow})")
