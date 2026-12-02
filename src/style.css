@@ -41,7 +41,8 @@ label.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label.button:focus-within { outline: 3px solid #f0b400; outline-offset: 2px; }
 .samples { margin-top: 12px; }
 .samples p { margin: 4px 0; }
-.status { min-height: 1.5em; margin-top: 10px; font-weight: 600; }
+.status { min-height: 1.5em; margin-top: 10px; font-weight: 600; overflow-wrap: anywhere; }
+.summary { overflow-wrap: anywhere; }
 progress { width: 100%; height: 10px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
 .controls label { font-weight: 600; }

@@ -107,6 +107,17 @@ def main():
             overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             check(overflow <= 0, f"no horizontal scroll at 390 px (overflow {overflow})")
 
+            long_name = "a" * 150 + ".csv"
+            page.evaluate(
+                """async (name) => { const text = await (await fetch('samples/churn-clean.csv')).text();
+                const dt = new DataTransfer(); dt.items.add(new File([text], name, { type: 'text/csv' }));
+                document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }""",
+                long_name,
+            )
+            page.wait_for_function(f"document.querySelector('#status').textContent.startsWith('Checked {long_name}')")
+            overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+            check(overflow <= 0, f"a 150-letter file name wraps at 390 px (overflow {overflow})")
+
             if args.large_mb > 0:
                 page.set_viewport_size({"width": 1440, "height": 900})
                 size = large.stat().st_size
