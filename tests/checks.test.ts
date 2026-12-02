@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { nameTokens } from "../src/analysis/basics.ts";
+import { findSplitColumn, guessTarget, isIdName } from "../src/analysis/context.ts";
+import { toMarkdown } from "../src/analysis/datasheet.ts";
+import { totalVariation } from "../src/analysis/dates.ts";
+import { normalisedGain } from "../src/analysis/leakage.ts";
+import { analyse } from "../src/analysis/report.ts";
+import { binOf, quantileCuts, seededRandom } from "../src/analysis/stats.ts";
+import { tableFromText } from "../src/analysis/table.ts";
+import type { CheckId, Report } from "../src/analysis/types.ts";
+
+const today = new Date("2026-12-01T00:00:00Z");
+
+function check(csv: string, target: string | null = null): Report {
+  const t = tableFromText(csv);
+  const idx = target === null ? null : t.header.indexOf(target);
+  return analyse(t, idx, { fileName: "t.csv", today });
+}
+
+const of = (r: Report, c: CheckId) => r.findings.filter((f) => f.check === c);
+
+/** n rows built by a row function, with a header. */
+function csvOf(header: string[], n: number, row: (i: number, rnd: () => number) => (string | number)[]): string {
+  const rnd = seededRandom(99);
+  const lines = [header.join(",")];
+  for (let i = 0; i < n; i++) lines.push(row(i, rnd).join(","));
+  return lines.join("\n");
+}
+
+describe("helpers", () => {
+  it("cuts quantiles and finds bins", () => {
+    const cuts = quantileCuts([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5);
+    expect(cuts).toEqual([3, 5, 7, 9]);
+    expect(binOf(cuts, 1)).toBe(0);
+    expect(binOf(cuts, 3)).toBe(1);
+    expect(binOf(cuts, 10)).toBe(4);
+    expect(quantileCuts([4, 4, 4, 4], 4)).toEqual([]);
+  });
+
+  it("repeats the same random sequence for the same seed", () => {
+    const a = seededRandom(5);
+    const b = seededRandom(5);
+    for (let i = 0; i < 5; i++) expect(a()).toBe(b());
+  });
+
+  it("computes normalised gain and total variation", () => {
+    expect(normalisedGain(1, 0.5)).toBe(1);
+    expect(normalisedGain(0.5, 0.5)).toBe(0);
+    expect(normalisedGain(1, 1)).toBe(0);
+    expect(totalVariation([5, 5], [10, 0])).toBe(0.5);
+  });
+
+  it("splits column names into words and spots id names", () => {
+    expect(nameTokens("monthlySpend_USD")).toEqual(["monthly", "spend", "usd"]);
+    expect(isIdName("user_id")).toBe(true);
+    expect(isIdName("ID")).toBe(true);
+    expect(isIdName("customerId")).toBe(true);
+    expect(isIdName("idea")).toBe(false);
+    expect(isIdName("valid")).toBe(false);
+  });
+
+  it("guesses the target by name, else the last column", () => {
+    expect(guessTarget(["a", "Label", "b"])).toBe(1);
+    expect(guessTarget(["a", "b"])).toBe(1);
+    expect(guessTarget([])).toBeNull();
+  });
+
+  it("recognises a split column only when it holds train and test values", () => {
+    expect(findSplitColumn(tableFromText("x,split\n1,train\n2,test\n"))).toBe(1);
+    expect(findSplitColumn(tableFromText("x,split\n1,train\n2,other\n"))).toBeNull();
+  });
+});
+
+describe("label leakage", () => {
+  it("flags a column that copies the target through numbers", () => {
+    const r = check(csvOf(["noise", "leak", "y"], 400, (i, rnd) => { const y = rnd() < 0.5 ? 1 : 0; return [Math.floor(rnd() * 9), y * 100 + (i % 7), y]; }), "y");
+    expect(of(r, "single-feature-leakage").map((f) => f.column)).toEqual(["leak"]);
+    expect(of(r, "single-feature-leakage")[0]!.value).toMatch(/held-out accuracy 1\.000 vs majority baseline/);
+  });
+
+  it("does not flag a weak but real feature", () => {
+    const r = check(csvOf(["x", "y"], 600, (_i, rnd) => { const x = rnd(); return [x.toFixed(3), rnd() < 0.3 + 0.4 * x ? 1 : 0]; }), "y");
+    expect(of(r, "single-feature-leakage")).toEqual([]);
+  });
+
+  it("flags a text rewording of the target and not as plain leakage", () => {
+    const r = check(csvOf(["status", "y"], 100, (_i, rnd) => { const y = rnd() < 0.5 ? 1 : 0; return [y ? "yes-churn" : "stayed", y]; }), "y");
+    expect(of(r, "target-rewording")).toHaveLength(1);
+    expect(of(r, "single-feature-leakage")).toEqual([]);
+  });
+
+  it("bins a numeric target with many values and still finds a copy", () => {
+    const r = check(csvOf(["copy", "noise", "price"], 500, (_i, rnd) => { const p = Math.round(rnd() * 1000); return [p * 2, Math.floor(rnd() * 5), p]; }), "price");
+    expect(r.targetBinned).toBe(true);
+    expect(of(r, "single-feature-leakage").map((f) => f.column)).toEqual(["copy"]);
+    expect(r.notChecked.some((n) => n.startsWith("Class imbalance and rewording"))).toBe(true);
+  });
+
+  it("flags identifier-like columns but not continuous decimals", () => {
+    const r = check(csvOf(["code", "amount", "y"], 100, (i, rnd) => [`K-${1000 + i}`, (rnd() * 100).toFixed(4), i % 2]), "y");
+    expect(of(r, "identifier-column").map((f) => f.column)).toEqual(["code"]);
+  });
+
+  it("says what it skipped when there is no target", () => {
+    const r = check("a,b\n1,2\n3,4\n", null);
+    expect(r.leakageScores).toEqual([]);
+    expect(r.notChecked[0]).toMatch(/no target column was chosen/);
+  });
+});
+
+describe("contamination", () => {
+  it("counts exact copies, near copies and conflicting labels", () => {
+    const csv = ["name,score,y", "Ann,10.01,a", "Bob,20,b", "Bob,20,b", "  ann ,10.02,a", "Cy,30,a", "Cy,30,b"].join("\n");
+    const r = check(csv, "y");
+    expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra copies/);
+    expect(of(r, "near-duplicates")[0]!.value).toMatch(/^1 rows/);
+    expect(of(r, "conflicting-labels")[0]!.value).toBe("1 rows");
+    expect(of(r, "conflicting-labels")[0]!.evidence[0]).toMatch(/row 6 matches row 5/);
+  });
+
+  it("uses the file's own split column when there is one", () => {
+    const csv = ["x,y,split", "1,a,train", "2,b,train", "1,a,test", "3,b,test"].join("\n");
+    const r = check(csv, "y");
+    const [f] = of(r, "split-contamination");
+    expect(f!.value).toBe("1 exact and 0 near copies among 2 test rows (50.0%)");
+    expect(f!.method).toMatch(/column "split"/);
+    expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra/);
+  });
+
+  it("reports nothing for a file without duplicates", () => {
+    const r = check(csvOf(["a", "b"], 50, (i) => [i, i * 3]), "b");
+    expect(of(r, "split-contamination")).toEqual([]);
+    expect(of(r, "exact-duplicates")).toEqual([]);
+  });
+});
+
+describe("basics", () => {
+  it("grades missing values by share", () => {
+    const csv = csvOf(["a", "b", "y"], 100, (i) => [i % 10 === 0 ? "NA" : i, i % 2 === 0 ? "" : i, i % 3]);
+    const r = check(csv, "y");
+    const m = of(r, "missing-values");
+    expect(m.find((f) => f.column === "a")!.severity).toBe("note");
+    expect(m.find((f) => f.column === "b")!.severity).toBe("warning");
+    expect(m.find((f) => f.column === "b")!.value).toBe("50 of 100 rows");
+  });
+
+  it("finds constant and near-constant columns", () => {
+    const r = check(csvOf(["c", "nc", "y"], 200, (i) => ["x", i === 0 ? "rare" : "common", i % 2]), "y");
+    expect(of(r, "constant-column").map((f) => f.column)).toEqual(["c"]);
+    expect(of(r, "near-constant-column").map((f) => f.column)).toEqual(["nc"]);
+  });
+
+  it("finds a few text cells in a number column, with row numbers", () => {
+    const r = check(csvOf(["price", "y"], 50, (i) => [i === 3 ? '"1,234"' : i === 9 ? '"$5"' : i + 0.5, i % 2]), "y");
+    const [f] = of(r, "mixed-types");
+    expect(f!.value).toMatch(/^2 of 50/);
+    expect(f!.evidence).toEqual(['"1,234" (row 4)', '"$5" (row 10)']);
+  });
+
+  it("applies name rules for impossible values", () => {
+    const r = check(csvOf(["age", "pct_done", "lat", "y"], 30, (i) => [i === 2 ? 140 : 30, i === 5 ? 101 : 50, i === 7 ? -91 : 10, i % 2]), "y");
+    expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 rows", "pct_done:1 rows", "lat:1 rows"]);
+  });
+
+  it("flags dates after the day of the check and placeholder dates", () => {
+    const r = check(csvOf(["when", "y"], 30, (i) => [i === 1 ? "2031-01-01" : i === 2 ? "1899-12-31" : "2024-05-05", i % 2]), "y");
+    expect(of(r, "impossible-values")[0]!.value).toBe("2 rows");
+  });
+
+  it("warns about class imbalance below 10%", () => {
+    const r = check(csvOf(["x", "y"], 100, (i) => [i, i < 5 ? "rare" : "common"]), "y");
+    const [f] = of(r, "class-imbalance");
+    expect(f!.severity).toBe("warning");
+    expect(f!.title).toMatch(/"rare" is 5\.0% of rows/);
+  });
+
+  it("warns when the target drifts with a date column", () => {
+    const r = check(csvOf(["d", "y"], 200, (i) => [`2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`, i < 100 ? 0 : 1]), "y");
+    const [f] = of(r, "date-random-split");
+    expect(f!.severity).toBe("warning");
+    expect(f!.value).toMatch(/^distance 1\.000/);
+  });
+
+  it("counts rows with the wrong number of fields", () => {
+    const r = check("a,b,y\n1,2,0\n1,0\n1,2,3,4\n", "y");
+    expect(of(r, "ragged-rows")[0]!.evidence).toEqual(["row 2 has 2 fields", "row 3 has 4 fields"]);
+  });
+});
+
+describe("datasheet", () => {
+  it("has every section and states what was not checked", () => {
+    const r = check(csvOf(["a|b", "y"], 30, (i) => [i, i % 2]), "y");
+    const md = toMarkdown(r);
+    for (const h of ["# Datasheet: t.csv", "## What the file contains", "## How it was checked", "## What was found", "## What was not checked"]) {
+      expect(md).toContain(h);
+    }
+    expect(md).toContain("| a\\|b |");
+    expect(md).toContain("Whether the labels are correct.");
+    expect(md).not.toMatch(/—/);
+  });
+});

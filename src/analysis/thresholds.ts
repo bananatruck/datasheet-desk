@@ -3,6 +3,7 @@ export const THRESHOLDS = {
   splitSeed: 42,
   testFraction: 0.2,
   leakageBins: 10,
+  leakageMaxExactValues: 50,
   leakageMinAccuracy: 0.95,
   leakageMinGain: 0.8,
   regressionTargetBins: 5,

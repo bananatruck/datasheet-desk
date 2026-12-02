@@ -1,0 +1,95 @@
+import { basicChecks, identifierFindings } from "./basics.ts";
+import { encodeTarget, findSplitColumn, idLikeColumns, makeSplit } from "./context.ts";
+import { dateChecks } from "./dates.ts";
+import { duplicateChecks } from "./duplicates.ts";
+import { leakageChecks } from "./leakage.ts";
+import { profileColumn, type ColumnProfile } from "./profile.ts";
+import type { Table } from "./table.ts";
+import { THRESHOLDS } from "./thresholds.ts";
+import type { Context, Finding, Report, Severity } from "./types.ts";
+
+/** Profiles every column once; profiles do not depend on the target. */
+export function profileTable(table: Table): ColumnProfile[] {
+  return table.header.map((_, i) => profileColumn(table, i));
+}
+
+const ORDER: Record<Severity, number> = { problem: 0, warning: 1, note: 2 };
+
+export const ALWAYS_NOT_CHECKED = [
+  "Leakage that needs domain knowledge: a column recorded after the outcome that does not predict it on its own.",
+  "Leakage through two or more columns together; every leakage score here uses one column at a time.",
+  "Whether the labels are correct.",
+  "Fairness, bias against groups of people, and how the rows were sampled.",
+  "Personal or sensitive data in the file.",
+  "The meaning of free-text columns.",
+  "The same entity (for example one customer) appearing in several rows that are not near-duplicates; a group split would need a column that names the group.",
+  "Whether this file looks like the data the model will see in use.",
+];
+
+export function analyse(table: Table, targetIndex: number | null, opts: { fileName: string; today: Date; profiles?: ColumnProfile[] }): Report {
+  const profiles = opts.profiles ?? profileTable(table);
+  const today = Date.UTC(opts.today.getUTCFullYear(), opts.today.getUTCMonth(), opts.today.getUTCDate());
+  const splitColumn = findSplitColumn(table);
+  const target = targetIndex === null || targetIndex === splitColumn ? null : encodeTarget(table, profiles[targetIndex]!);
+  const split = makeSplit(table, splitColumn);
+  const idLike = idLikeColumns(profiles, table.rowCount, [targetIndex, splitColumn]);
+  const ctx: Context = { table, profiles, target, split, splitColumn, idLike, today };
+
+  const { findings: leak, scores } = leakageChecks(ctx);
+  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...basicChecks(ctx), ...dateChecks(ctx)];
+  findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
+
+  const notChecked: string[] = [];
+  const tooFew = table.rowCount < THRESHOLDS.minRowsForChecks;
+  if (!target) notChecked.push("Label leakage, rewording, conflicting labels, class imbalance and date drift: no target column was chosen.");
+  else if (target.labels.length < 2) notChecked.push(`Label leakage and class balance: the target "${target.name}" has fewer than two values.`);
+  else if (tooFew) notChecked.push(`Label leakage and identifier columns: the file has fewer than ${THRESHOLDS.minRowsForChecks} rows.`);
+  if (target?.binned) notChecked.push("Class imbalance and rewording of the target: the target is numeric and was binned, so there are no classes to compare.");
+  if (!profiles.some((p) => p.kind === "date")) notChecked.push("Dates and random splits: no column was recognised as a date (formats read: YYYY-MM-DD, YYYY/MM/DD with optional time, and MM/DD/YYYY).");
+  notChecked.push(...ALWAYS_NOT_CHECKED);
+
+  const checksRun = [
+    target && target.labels.length >= 2 && !tooFew ? "single-feature leakage" : null,
+    target && !target.binned && target.labels.length >= 2 && !tooFew ? "rewording of the target" : null,
+    !tooFew ? "identifier-like columns" : null,
+    "exact duplicates",
+    "near duplicates",
+    target ? "conflicting labels" : null,
+    "split contamination",
+    "missing values",
+    "constant and near-constant columns",
+    "mixed types",
+    "impossible values",
+    target && !target.binned ? "class imbalance" : null,
+    target && profiles.some((p) => p.kind === "date") ? "dates and random splits" : null,
+    "rows with the wrong number of fields",
+  ].filter((x): x is string => x !== null);
+
+  const targetClasses = target
+    ? target.labels.map((label, i) => ({ label, count: target.codes.reduce((a, y) => a + (y === i ? 1 : 0), 0) }))
+    : [];
+
+  return {
+    fileName: opts.fileName,
+    rows: table.rowCount,
+    columns: table.header.length,
+    delimiter: table.delimiter === "\t" ? "tab" : table.delimiter,
+    target: target?.name ?? null,
+    targetClasses,
+    targetBinned: target?.binned ?? false,
+    split: split.description,
+    columnSummaries: profiles.map((p) => ({
+      name: p.name,
+      kind: p.kind,
+      missing: p.missing,
+      distinct: p.distinct,
+      topValue: p.topValue,
+      topShare: table.rowCount ? p.topCount / table.rowCount : 0,
+    })),
+    findings,
+    leakageScores: scores,
+    checksRun,
+    notChecked,
+    checkedOn: new Date(today).toISOString().slice(0, 10),
+  };
+}

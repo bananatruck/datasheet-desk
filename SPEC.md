@@ -24,7 +24,7 @@ The train and test split used by the checks is a seeded random 80/20 split by ro
 
 | Check | Method | Flags when |
 |---|---|---|
-| Single-feature leakage | For each column, a lookup model on one column alone: numbers and dates are cut into 10 quantile bins learned on the training rows, text keeps its value, missing is its own value. Each bin predicts the most common target value in training. Measured: held-out accuracy and the majority-class baseline. | accuracy at least 0.95 and normalised gain over the baseline at least 0.8 |
+| Single-feature leakage | For each column, a lookup model on one column alone: numbers and dates with more than 50 distinct values are cut into 10 quantile bins learned on the training rows, every other value is its own key, missing is its own value. Each bin predicts the most common target value in training. Measured: held-out accuracy and the majority-class baseline. | accuracy at least 0.95 and normalised gain over the baseline at least 0.8 |
 | Rewording of the target | Agreement of the best one-to-one mapping between a column's values and the target's values, over all rows. | agreement at least 0.99, and the column has no more distinct values than the target |
 | Identifier-like column | Distinct values divided by non-missing values, and the column name. | ratio at least 0.95 with at least 20 rows, or a name like `id` or `uuid` with ratio at least 0.5 |
 | Exact duplicate rows | Rows whose cells are identical. | any |

@@ -1,0 +1,73 @@
+import { THRESHOLDS } from "./thresholds.ts";
+import { DATE } from "./values.ts";
+import { fmt, pct, type Context, type Finding } from "./types.ts";
+
+/** Total variation distance between two class-count vectors. */
+export function totalVariation(a: number[], b: number[]): number {
+  const sa = a.reduce((x, y) => x + y, 0);
+  const sb = b.reduce((x, y) => x + y, 0);
+  if (sa === 0 || sb === 0) return 0;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d += Math.abs(a[i]! / sa - b[i]! / sb);
+  return d / 2;
+}
+
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+export function dateChecks(ctx: Context): Finding[] {
+  const findings: Finding[] = [];
+  const t = ctx.target;
+  if (!t || t.labels.length < 2) return findings;
+  const n = ctx.table.rowCount;
+  for (const p of ctx.profiles) {
+    if (p.kind !== "date" || p.index === t.index) continue;
+    const rows: number[] = [];
+    for (let r = 0; r < n; r++) if (p.kinds[r] === DATE && t.codes[r]! >= 0) rows.push(r);
+    if (rows.length < THRESHOLDS.minDatedRows) continue;
+    rows.sort((a, b) => p.nums[a]! - p.nums[b]!);
+    const q = Math.floor(rows.length / 4);
+    const C = t.labels.length;
+    const early = new Array<number>(C).fill(0);
+    const late = new Array<number>(C).fill(0);
+    for (let i = 0; i < q; i++) early[t.codes[rows[i]!]!]!++;
+    for (let i = rows.length - q; i < rows.length; i++) late[t.codes[rows[i]!]!]!++;
+    // When every dated row has the same target, the date's presence is what matters; the leakage check covers that.
+    const classes = new Set(rows.map((r) => t.codes[r]!));
+    if (classes.size < 2) continue;
+    const tvd = totalVariation(early, late);
+    let maxTrain = -Infinity;
+    for (const r of rows) if (!ctx.split.isTest[r]) maxTrain = Math.max(maxTrain, p.nums[r]!);
+    let testDated = 0;
+    let before = 0;
+    for (const r of rows) {
+      if (!ctx.split.isTest[r]) continue;
+      testDated++;
+      if (p.nums[r]! < maxTrain) before++;
+    }
+    const share = testDated ? before / testDated : 0;
+    const drift = tvd >= THRESHOLDS.dateDriftMinDistance;
+    const show = (counts: number[]) => {
+      const s = counts.reduce((a, b) => a + b, 0);
+      return counts.map((c, i) => `"${t.labels[i]}" ${pct(c / Math.max(1, s))}`).join(", ");
+    };
+    findings.push({
+      check: "date-random-split",
+      section: "basics",
+      severity: drift ? "warning" : "note",
+      column: p.name,
+      title: drift
+        ? `"${p.name}": the target changes over time, so a random split lets the model see the future`
+        : `"${p.name}" is a date column; a random split mixes past and future rows`,
+      method:
+        `Rows with a date and a target are sorted by date. Measured: the total variation distance between the target distribution in the earliest and the latest quarter of those rows, ` +
+        `and the share of test rows dated before the latest training row. A warning when the distance is ${THRESHOLDS.dateDriftMinDistance} or more. ` +
+        `If the model will predict future rows, split by date instead.`,
+      value: `distance ${fmt(tvd)}; ${pct(share)} of dated test rows are earlier than the latest training row`,
+      evidence: [
+        `earliest quarter (${day(p.nums[rows[0]!]!)} to ${day(p.nums[rows[q - 1]!]!)}): ${show(early)}`,
+        `latest quarter (${day(p.nums[rows[rows.length - q]!]!)} to ${day(p.nums[rows[rows.length - 1]!]!)}): ${show(late)}`,
+      ],
+    });
+  }
+  return findings;
+}

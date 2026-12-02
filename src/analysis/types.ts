@@ -1,0 +1,103 @@
+import type { ColumnProfile } from "./profile.ts";
+import type { Table } from "./table.ts";
+
+export type Severity = "problem" | "warning" | "note";
+export type Section = "leakage" | "contamination" | "basics";
+
+export type CheckId =
+  | "single-feature-leakage"
+  | "target-rewording"
+  | "identifier-column"
+  | "exact-duplicates"
+  | "conflicting-labels"
+  | "near-duplicates"
+  | "split-contamination"
+  | "missing-values"
+  | "constant-column"
+  | "near-constant-column"
+  | "mixed-types"
+  | "impossible-values"
+  | "class-imbalance"
+  | "date-random-split"
+  | "ragged-rows";
+
+export interface Finding {
+  check: CheckId;
+  section: Section;
+  severity: Severity;
+  column?: string;
+  title: string;
+  /** How the value was measured, in one or two sentences. */
+  method: string;
+  /** The measured value, as shown to the user. */
+  value: string;
+  /** Row numbers, example values or counts behind the value. */
+  evidence: string[];
+}
+
+export interface SplitInfo {
+  /** 1 marks a test row, 0 a training row. */
+  isTest: Uint8Array;
+  description: string;
+  fromColumn: string | null;
+  testRows: number;
+}
+
+export interface TargetInfo {
+  index: number;
+  name: string;
+  /** Class code per row, -1 where the target is missing. */
+  codes: Int32Array;
+  labels: string[];
+  binned: boolean;
+  missing: number;
+}
+
+export interface Context {
+  table: Table;
+  profiles: ColumnProfile[];
+  target: TargetInfo | null;
+  split: SplitInfo;
+  splitColumn: number | null;
+  idLike: Set<number>;
+  /** Start of the day the check runs, epoch milliseconds UTC. */
+  today: number;
+}
+
+export interface LeakageScore {
+  column: string;
+  accuracy: number;
+  baseline: number;
+  gain: number;
+  flagged: boolean;
+}
+
+export interface ColumnSummary {
+  name: string;
+  kind: string;
+  missing: number;
+  distinct: number;
+  topValue: string;
+  topShare: number;
+}
+
+export interface Report {
+  fileName: string;
+  rows: number;
+  columns: number;
+  delimiter: string;
+  target: string | null;
+  targetClasses: { label: string; count: number }[];
+  targetBinned: boolean;
+  split: string;
+  columnSummaries: ColumnSummary[];
+  findings: Finding[];
+  leakageScores: LeakageScore[];
+  checksRun: string[];
+  notChecked: string[];
+  checkedOn: string;
+}
+
+export const fmt = (x: number, digits = 3): string => (Number.isFinite(x) ? x.toFixed(digits) : "n/a");
+export const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
+export const rowList = (rows: number[]): string => rows.map((r) => `row ${r}`).join(", ");
