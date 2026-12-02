@@ -1,6 +1,6 @@
 import "./style.css";
 import { toMarkdown } from "./analysis/datasheet.ts";
-import type { Report } from "./analysis/types.ts";
+import { severityCount, type Report } from "./analysis/types.ts";
 import type { FromWorker, ToWorker } from "./protocol.ts";
 import { el, renderSections, renderSummary } from "./render.ts";
 
@@ -54,7 +54,7 @@ function showReport(report: Report, header: string[], target: number | null, par
   markdown = toMarkdown(report);
   datasheet.textContent = markdown;
   results.hidden = false;
-  setBusy(`Checked ${report.fileName}: ${report.findings.filter((f) => f.severity === "problem").length} problems, ${report.findings.filter((f) => f.severity === "warning").length} warnings.`, null);
+  setBusy(`Checked ${report.fileName}: ${severityCount(report, "problem")}, ${severityCount(report, "warning")}.`, null);
 }
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {

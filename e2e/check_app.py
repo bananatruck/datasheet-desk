@@ -98,7 +98,7 @@ def main():
             page.get_by_role("button", name="Shifted split sample").click()
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked churn-shifted.csv')")
             c = counts(page)
-            check(c.startswith("0 problems 1 warning"), f"shifted split sample has 0 problems and 1 warning ({c})")
+            check(c.startswith("0 problems 1 warning 2 notes"), f"shifted split sample has 0 problems and 1 warning ({c})")
             text = page.locator("#sections").text_content()
             check("A classifier can tell the test rows from the training rows (AUC 1.00)" in text, "shifted split sample: adversarial validation warns")
             check('"signup_date" alone: out-of-fold AUC 1.00' in text and '"monthly_spend" alone: out-of-fold AUC 0.72' in text, "shifted split sample: the drifting columns are named")

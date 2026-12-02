@@ -1,6 +1,6 @@
 import { THRESHOLDS } from "./thresholds.ts";
 import { scoreCells, SCORE_HEADERS } from "./scores.ts";
-import { pct, type Report, type Section } from "./types.ts";
+import { pct, severityCount, type Report, type Section } from "./types.ts";
 
 const SECTION_TITLES: Record<Section, string> = {
   leakage: "Label leakage",
@@ -20,9 +20,6 @@ const cell = inline;
 
 export function toMarkdown(r: Report): string {
   const L: string[] = [];
-  const problems = r.findings.filter((f) => f.severity === "problem").length;
-  const warnings = r.findings.filter((f) => f.severity === "warning").length;
-  const notes = r.findings.filter((f) => f.severity === "note").length;
 
   L.push(`# Datasheet: ${inline(r.fileName)}`, "");
   L.push(`Checked on ${r.checkedOn} with Datasheet Desk, in the browser, without uploading the file.`);
@@ -62,7 +59,7 @@ export function toMarkdown(r: Report): string {
   L.push("- Row numbers count data rows from 1, after the header.", "");
 
   L.push("## What was found", "");
-  L.push(`${problems} problems, ${warnings} warnings, ${notes} notes.`, "");
+  L.push(`${severityCount(r, "problem")}, ${severityCount(r, "warning")}, ${severityCount(r, "note")}.`, "");
   for (const section of ["leakage", "contamination", "basics"] as Section[]) {
     const fs = r.findings.filter((f) => f.section === section);
     L.push(`### ${SECTION_TITLES[section]}`, "");

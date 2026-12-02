@@ -1,5 +1,5 @@
 import { scoreCells, SCORE_HEADERS } from "./analysis/scores.ts";
-import { pct, type Finding, type Report, type Section } from "./analysis/types.ts";
+import { pct, severityCount, type Finding, type Report, type Section } from "./analysis/types.ts";
 
 type Child = Node | string | null | undefined | false;
 
@@ -33,7 +33,6 @@ function findingView(f: Finding): HTMLElement {
 }
 
 export function renderSummary(r: Report, parseMs: number, checkMs: number, bytes: number): HTMLElement {
-  const count = (s: Finding["severity"]) => r.findings.filter((f) => f.severity === s).length;
   const mb = bytes / (1024 * 1024);
   return el(
     "div",
@@ -41,9 +40,9 @@ export function renderSummary(r: Report, parseMs: number, checkMs: number, bytes
     el(
       "p",
       { class: "counts" },
-      el("span", { class: "count problem" }, `${count("problem")} problems`),
-      el("span", { class: "count warning" }, `${count("warning")} warnings`),
-      el("span", { class: "count note" }, `${count("note")} notes`),
+      el("span", { class: "count problem" }, severityCount(r, "problem")),
+      el("span", { class: "count warning" }, severityCount(r, "warning")),
+      el("span", { class: "count note" }, severityCount(r, "note")),
     ),
     el(
       "p",

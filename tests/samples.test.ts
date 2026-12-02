@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findSplitColumn, guessTarget } from "../src/analysis/context.ts";
+import { toMarkdown } from "../src/analysis/datasheet.ts";
 import { analyse } from "../src/analysis/report.ts";
 import { tableFromText } from "../src/analysis/table.ts";
 import type { CheckId, Report } from "../src/analysis/types.ts";
@@ -119,6 +120,10 @@ describe("shifted-split sample", () => {
       '"monthly_spend" alone: out-of-fold AUC 0.72',
       '"plan" alone: out-of-fold AUC 0.60',
     ]);
+  });
+
+  it("counts one warning in the singular in its datasheet", () => {
+    expect(toMarkdown(report)).toContain("\n0 problems, 1 warning, 2 notes.\n");
   });
 
   it("dates every test row after every training row", () => {

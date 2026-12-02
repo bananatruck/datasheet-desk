@@ -105,3 +105,9 @@ export interface Report {
 export const fmt = (x: number, digits = 3): string => (Number.isFinite(x) ? x.toFixed(digits) : "n/a");
 export const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
 export const rowList = (rows: number[]): string => rows.map((r) => `row ${r}`).join(", ");
+
+/** "1 warning", "2 warnings": how many findings of one severity a report has, in words. */
+export function severityCount(r: Pick<Report, "findings">, severity: Finding["severity"]): string {
+  const n = r.findings.filter((f) => f.severity === severity).length;
+  return `${n} ${severity}${n === 1 ? "" : "s"}`;
+}
