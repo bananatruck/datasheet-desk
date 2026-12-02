@@ -129,3 +129,19 @@ describe("adversarial model with many inputs", () => {
     expect(f.severity).toBe("warning");
   });
 });
+
+describe("a leak that is not monotone", () => {
+  it("is missed by the linear probe and caught by the lookup model's bins", () => {
+    const rnd = seededRandom(31);
+    const lines = ["x,y"];
+    for (let i = 0; i < 1000; i++) {
+      const x = rnd() * 100;
+      lines.push(`${x.toFixed(3)},${x > 40 && x < 60 ? 1 : 0}`);
+    }
+    const r = check(lines.join("\n"), "y");
+    const s = r.leakageScores.find((c) => c.column === "x")!;
+    expect(Math.abs(s.probeAuc - 0.5)).toBeLessThan(0.1);
+    expect(s.accuracy).toBeGreaterThanOrEqual(0.95);
+    expect(s.flagged).toBe(true);
+  });
+});
