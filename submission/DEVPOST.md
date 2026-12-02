@@ -1,6 +1,6 @@
 # Datasheet Desk - Devpost text
 
-Video: VIDEO_URL_PENDING
+Video: https://youtu.be/swPP3S0bH3s
 
 ## Try it in two minutes
 
