@@ -28,10 +28,15 @@ export const ALWAYS_NOT_CHECKED = [
 ];
 
 export function analyse(table: Table, targetIndex: number | null, opts: { fileName: string; today: Date; profiles?: ColumnProfile[] }): Report {
-  const profiles = opts.profiles ?? profileTable(table);
+  let profiles = opts.profiles ?? profileTable(table);
   const today = Date.UTC(opts.today.getUTCFullYear(), opts.today.getUTCMonth(), opts.today.getUTCDate());
   const splitColumn = findSplitColumn(table);
   const target = targetIndex === null || targetIndex === splitColumn ? null : encodeTarget(table, profiles[targetIndex]!);
+  if (target && !target.binned) {
+    // A class target's only missing cells are empty ones, so every measurement of it uses that rule; the cached
+    // profiles stay as they are, so the column counts tokens as missing again when it is a feature.
+    profiles = profiles.map((p) => (p.index === target.index ? profileColumn(table, p.index, true) : p));
+  }
   const split = makeSplit(table, splitColumn);
   const idLike = idLikeColumns(profiles, table.rowCount, [targetIndex, splitColumn]);
   const ctx: Context = { table, profiles, target, split, splitColumn, idLike, today };

@@ -107,7 +107,9 @@ export function basicChecks(ctx: Context): Finding[] {
         severity: share >= THRESHOLDS.missingWarnShare ? "warning" : "note",
         column: p.name,
         title: `"${p.name}" is missing in ${pct(share)} of rows`,
-        method: `Counts empty cells and the tokens ${MISSING_TOKENS.filter(Boolean).map((t) => `"${t}"`).join(", ")} (any case). A warning at ${pct(THRESHOLDS.missingWarnShare)} or more, a note below that.`,
+        method: (p.index === ctx.target?.index && !ctx.target.binned
+          ? `Counts empty cells only: in the target column, words such as "None" or "NA" are classes. `
+          : `Counts empty cells and the tokens ${MISSING_TOKENS.filter(Boolean).map((t) => `"${t}"`).join(", ")} (any case). `) + `A warning at ${pct(THRESHOLDS.missingWarnShare)} or more, a note below that.`,
         value: `${p.missing} of ${n} rows`,
         evidence: [],
       });

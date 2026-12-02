@@ -4,7 +4,7 @@ import { findSplitColumn, guessTarget, isIdName, makeSplit } from "../src/analys
 import { toMarkdown } from "../src/analysis/datasheet.ts";
 import { totalVariation } from "../src/analysis/dates.ts";
 import { normalisedGain } from "../src/analysis/leakage.ts";
-import { analyse } from "../src/analysis/report.ts";
+import { analyse, profileTable } from "../src/analysis/report.ts";
 import { binOf, quantileCuts, seededRandom } from "../src/analysis/stats.ts";
 import { tableFromText } from "../src/analysis/table.ts";
 import type { CheckId, Report } from "../src/analysis/types.ts";
@@ -97,6 +97,24 @@ describe("label leakage", () => {
   it("does not call a near-constant column a rewording of an imbalanced target", () => {
     const r = check(csvOf(["note", "x", "label"], 3000, (i, rnd) => [rnd() < 0.998 ? "common" : "rare", i % 5, rnd() < 0.998 ? "ok" : "bad"]), "label");
     expect(of(r, "target-rewording")).toEqual([]);
+  });
+
+  it("measures the target's missing cells, distinct values and top value with the same rule, and features keep the tokens", () => {
+    // 30 "None" and 10 "Mild" targets; "prior" holds the same words but is a feature.
+    const t = tableFromText(csvOf(["x", "prior", "severity"], 40, (i) => [i, i < 30 ? "None" : "Mild", i < 30 ? "None" : "Mild"]).replace("\n0,None,None", "\n0,None,"));
+    const profiles = profileTable(t);
+    const r = analyse(t, 2, { fileName: "t.csv", today, profiles });
+    const sev = r.columnSummaries.find((c) => c.name === "severity")!;
+    expect([sev.missing, sev.distinct, sev.topValue]).toEqual([1, 2, "None"]);
+    expect(of(r, "missing-values").map((f) => [f.column, f.value])).toEqual([
+      ["prior", "30 of 40 rows"],
+      ["severity", "1 of 40 rows"],
+    ]);
+    expect(of(r, "missing-values")[1]!.method).toMatch(/^Counts empty cells only: in the target column, words such as "None" or "NA" are classes\./);
+    // The same cached profiles, with another target: "severity" is a feature again and its tokens count as missing.
+    const r2 = analyse(t, 1, { fileName: "t.csv", today, profiles });
+    expect(r2.columnSummaries.find((c) => c.name === "severity")!.missing).toBe(30);
+    expect(r2.columnSummaries.find((c) => c.name === "prior")!.missing).toBe(0);
   });
 
   it("keeps target values such as None and NA as classes; only empty target cells are missing", () => {

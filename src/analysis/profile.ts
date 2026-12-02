@@ -21,7 +21,11 @@ export interface ColumnProfile {
   kind: ColumnKind;
 }
 
-export function profileColumn(table: Table, index: number): ColumnProfile {
+/**
+ * Profiles one column. With emptyOnlyMissing (used for a categorical target), only an empty cell is missing: tokens
+ * such as "None" or "NA" are values, as they are when the target is encoded into classes.
+ */
+export function profileColumn(table: Table, index: number, emptyOnlyMissing = false): ColumnProfile {
   const col = table.columns[index]!;
   const n = table.rowCount;
   const kinds = new Uint8Array(n);
@@ -31,7 +35,8 @@ export function profileColumn(table: Table, index: number): ColumnProfile {
   const decimalComma = table.delimiter === ";";
   for (let r = 0; r < n; r++) {
     const raw = col[r]!;
-    const [k, v] = classify(raw, decimalComma);
+    let [k, v] = classify(raw, decimalComma);
+    if (emptyOnlyMissing && k === MISSING && raw.trim() !== "") [k, v] = [TEXT, NaN];
     kinds[r] = k;
     nums[r] = v;
     kindCounts[k]++;
