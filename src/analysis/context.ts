@@ -1,7 +1,7 @@
 import { binOf, quantileCuts, seededRandom } from "./stats.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
-import { DECIMAL, INTEGER, MISSING } from "./values.ts";
+import { DECIMAL, INTEGER } from "./values.ts";
 import type { Table } from "./table.ts";
 import type { SplitInfo, TargetInfo } from "./types.ts";
 
@@ -111,11 +111,12 @@ export function encodeTarget(table: Table, p: ColumnProfile): TargetInfo {
   const dict = new Map<string, number>();
   const labels: string[] = [];
   for (let r = 0; r < n; r++) {
-    if (p.kinds[r] === MISSING) {
+    // Only an empty cell is a missing target: words such as "None" (no symptoms) or "NA" (North America) are classes.
+    const v = col[r]!.trim();
+    if (v === "") {
       missing++;
       continue;
     }
-    const v = col[r]!.trim();
     let code = dict.get(v);
     if (code === undefined) {
       code = labels.length;

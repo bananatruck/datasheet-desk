@@ -94,6 +94,13 @@ describe("label leakage", () => {
     expect(of(r, "target-rewording")).toEqual([]);
   });
 
+  it("keeps target values such as None and NA as classes; only empty target cells are missing", () => {
+    const r = check(csvOf(["x", "severity"], 40, (i) => [i, ["None", "Mild", "Severe", "None"][i % 4]!]), "severity");
+    expect(r.targetClasses).toEqual([{ label: "None", count: 20 }, { label: "Mild", count: 10 }, { label: "Severe", count: 10 }]);
+    const r2 = check("x,region\n1,NA\n2,EU\n3,\n", "region");
+    expect(r2.targetClasses).toEqual([{ label: "NA", count: 1 }, { label: "EU", count: 1 }]);
+  });
+
   it("bins a numeric target with many values and still finds a copy", () => {
     const r = check(csvOf(["copy", "noise", "price"], 500, (_i, rnd) => { const p = Math.round(rnd() * 1000); return [p * 2, Math.floor(rnd() * 5), p]; }), "price");
     expect(r.targetBinned).toBe(true);
