@@ -3,6 +3,7 @@ import { encodeTarget, findSplitColumn, idLikeColumns, makeSplit } from "./conte
 import { dateChecks } from "./dates.ts";
 import { duplicateChecks } from "./duplicates.ts";
 import { leakageChecks } from "./leakage.ts";
+import { adversarialValidation } from "./probes.ts";
 import { profileColumn, type ColumnProfile } from "./profile.ts";
 import type { Table } from "./table.ts";
 import { THRESHOLDS } from "./thresholds.ts";
@@ -36,7 +37,8 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   const ctx: Context = { table, profiles, target, split, splitColumn, idLike, today };
 
   const { findings: leak, scores } = leakageChecks(ctx);
-  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...basicChecks(ctx), ...dateChecks(ctx)];
+  const shift = adversarialValidation(ctx);
+  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...(shift.finding ? [shift.finding] : []), ...basicChecks(ctx), ...dateChecks(ctx)];
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
 
   const notChecked: string[] = [];
@@ -46,6 +48,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   else if (target.labels.length > THRESHOLDS.maxTargetClasses) notChecked.push(`Label leakage and rewording: the target "${target.name}" has ${target.labels.length} distinct values, more than the ${THRESHOLDS.maxTargetClasses} these checks handle; it may be an identifier rather than a label.`);
   else if (tooFew) notChecked.push(`Label leakage and identifier columns: the file has fewer than ${THRESHOLDS.minRowsForChecks} rows.`);
   if (target?.binned) notChecked.push("Class imbalance and rewording of the target: the target is numeric and was binned, so there are no classes to compare.");
+  if (shift.skipped) notChecked.push(shift.skipped);
   if (!profiles.some((p) => p.kind === "date")) notChecked.push("Dates and random splits: no column was recognised as a date (formats read: YYYY-MM-DD, YYYY/MM/DD with optional time, and MM/DD/YYYY).");
   notChecked.push(...ALWAYS_NOT_CHECKED);
 
@@ -57,6 +60,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
     "near duplicates",
     target ? "conflicting labels" : null,
     "split contamination",
+    shift.finding ? "adversarial validation of the split" : null,
     "missing values",
     "constant and near-constant columns",
     "mixed types",

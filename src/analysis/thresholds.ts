@@ -28,4 +28,5 @@ export const THRESHOLDS = {
   probeIterations: 150,
   probeL2: 0.001,
   probeMaxOneHot: 10,
+  adversarialWarnAuc: 0.7,
 } as const;

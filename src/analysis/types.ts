@@ -12,6 +12,7 @@ export type CheckId =
   | "conflicting-labels"
   | "near-duplicates"
   | "split-contamination"
+  | "train-test-shift"
   | "missing-values"
   | "constant-column"
   | "near-constant-column"
