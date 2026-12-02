@@ -82,6 +82,21 @@ export function basicChecks(ctx: Context): Finding[] {
     });
   }
 
+  const rep = ctx.table.replaced;
+  if (rep.chars > 0) {
+    findings.push({
+      check: "text-encoding",
+      section: "basics",
+      severity: "warning",
+      title: `${rep.rows} rows hold characters that could not be read as UTF-8`,
+      method:
+        "The file is read as UTF-8. Bytes that are not valid UTF-8 (for example a file saved as Latin-1 or Windows-1252) become the replacement character U+FFFD; this counts them in data rows. " +
+        "Values with replaced characters no longer match their originals, so re-save the file as UTF-8 and check it again.",
+      value: `${rep.chars} replacement characters in ${rep.rows} rows`,
+      evidence: rep.examples.map((r) => `row ${r}`),
+    });
+  }
+
   for (const p of ctx.profiles) {
     // Missing values.
     if (p.missing > 0) {

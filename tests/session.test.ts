@@ -54,3 +54,18 @@ describe("target guess", () => {
     expect(posts.at(-1)).toMatchObject({ type: "report", target: 1 });
   });
 });
+
+describe("text that is not UTF-8", () => {
+  it("is reported as a warning naming the rows with replaced characters", async () => {
+    const posts: FromWorker[] = [];
+    // "café" in Latin-1: the byte 0xE9 is not valid UTF-8 on its own.
+    const bytes = new Uint8Array([...new TextEncoder().encode("name,y\nok,1\ncaf"), 0xe9, ...new TextEncoder().encode(",0\n")]);
+    await createSession((m) => posts.push(m))({ id: 1, type: "load", file: new Blob([bytes]), name: "l.csv", today });
+    const last = posts.at(-1)!;
+    if (last.type !== "report") throw new Error("no report");
+    const f = last.report.findings.find((x) => x.check === "text-encoding")!;
+    expect(f.severity).toBe("warning");
+    expect(f.value).toBe("1 replacement characters in 1 rows");
+    expect(f.evidence).toEqual(["row 2"]);
+  });
+});

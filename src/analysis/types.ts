@@ -20,7 +20,8 @@ export type CheckId =
   | "impossible-values"
   | "class-imbalance"
   | "date-random-split"
-  | "ragged-rows";
+  | "ragged-rows"
+  | "text-encoding";
 
 export interface Finding {
   check: CheckId;
