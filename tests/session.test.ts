@@ -35,3 +35,13 @@ describe("worker session", () => {
     expect(posts.at(-1)).toEqual({ id: 7, type: "error", message: "The file is empty." });
   });
 });
+
+describe("target selection", () => {
+  it("replies with the target the checks actually used, not the split column the user picked", async () => {
+    const posts: FromWorker[] = [];
+    const handle = createSession((m) => posts.push(m));
+    await handle({ id: 1, type: "load", file: new Blob(["x,y,split\n1,a,train\n2,b,test\n"]), name: "s.csv", today });
+    await handle({ id: 2, type: "analyse", target: 2, today });
+    expect(posts.at(-1)).toMatchObject({ id: 2, type: "report", target: null });
+  });
+});

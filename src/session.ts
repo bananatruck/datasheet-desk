@@ -22,7 +22,9 @@ export function createSession(post: (m: FromWorker) => void): (msg: ToWorker) =>
     const t0 = performance.now();
     profiles ??= profileTable(table!);
     const report = analyse(table!, target, { fileName, today: new Date(today), profiles });
-    post({ id, type: "report", report, header: table!.header, target, parseMs, checkMs: performance.now() - t0, bytes });
+    // The split column cannot be the target; the reply names the target the checks really used.
+    const used = report.target === null ? null : target;
+    post({ id, type: "report", report, header: table!.header, target: used, parseMs, checkMs: performance.now() - t0, bytes });
   }
 
   async function handle(msg: ToWorker): Promise<void> {
