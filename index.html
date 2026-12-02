@@ -20,7 +20,7 @@
       <section class="load" aria-labelledby="load-h">
         <h2 id="load-h">1. Choose a file</h2>
         <div id="drop" class="drop">
-          <p>Drop a CSV, TSV or semicolon-separated file here, or</p>
+          <p>Drop a CSV, TSV or semicolon-separated file anywhere on this page, or</p>
           <label class="button primary" for="file">Choose a file<input id="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" /></label>
           <p class="small">UTF-8 text with a header row. Large files are fine; parsing runs off the main thread.</p>
         </div>
@@ -30,7 +30,7 @@
           <button type="button" class="button" data-sample="churn-clean.csv">Clean sample</button>
         </div>
         <div id="status" class="status" role="status" aria-live="polite"></div>
-        <progress id="progress" max="1" value="0" hidden></progress>
+        <progress id="progress" max="1" value="0" hidden aria-label="Progress"></progress>
       </section>
       <section id="results" class="results" hidden aria-labelledby="results-h">
         <h2 id="results-h">2. What the checks found</h2>

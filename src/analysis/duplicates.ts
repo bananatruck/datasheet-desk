@@ -166,7 +166,7 @@ export function duplicateChecks(ctx: Context): Finding[] {
       severity: "problem",
       title: `${leaked} test rows have a copy or near copy in the training rows`,
       method:
-        `Splits the rows with ${ctx.split.description}, then counts test rows whose exact or near-duplicate key (as above) also occurs among training rows.` +
+        `Splits the rows with ${ctx.split.description}, then counts test rows whose exact cells, or near-duplicate key (text normalised, numbers rounded, identifier-like columns ignored), also occur among training rows.` +
         (ctx.split.fromColumn === null
           ? ` The expected count over all random splits with the same test share is the sum, over each group of k matching rows, of k x ${pt(THRESHOLDS.testFraction)} x (1 - ${pt(THRESHOLDS.testFraction)}^(k-1)).`
           : ""),

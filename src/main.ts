@@ -68,12 +68,15 @@ fileInput.addEventListener("change", () => {
   fileInput.value = "";
 });
 
-drop.addEventListener("dragover", (e) => {
+// A file dropped anywhere on the page is checked, rather than opened by the browser.
+window.addEventListener("dragover", (e) => {
   e.preventDefault();
   drop.classList.add("over");
 });
-drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-drop.addEventListener("drop", (e) => {
+window.addEventListener("dragleave", (e) => {
+  if (e.relatedTarget === null) drop.classList.remove("over");
+});
+window.addEventListener("drop", (e) => {
   e.preventDefault();
   drop.classList.remove("over");
   const f = e.dataTransfer?.files[0];
