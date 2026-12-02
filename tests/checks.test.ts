@@ -138,6 +138,13 @@ describe("contamination", () => {
     expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra/);
   });
 
+  it("does not treat rows as copies when a cell holds the character used to join cells", () => {
+    const csv = ["a,b,y", "p\u001fq,r,0", "p,q\u001fr,0"].join("\n");
+    const r = check(csv, "y");
+    expect(of(r, "exact-duplicates")).toEqual([]);
+    expect(of(r, "near-duplicates")).toEqual([]);
+  });
+
   it("reports nothing for a file without duplicates", () => {
     const r = check(csvOf(["a", "b"], 50, (i) => [i, i * 3]), "b");
     expect(of(r, "split-contamination")).toEqual([]);
