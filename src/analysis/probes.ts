@@ -134,9 +134,10 @@ export function leakageProbes(ctx: Context): LeakageProbes {
   const none = (skipped: string): LeakageProbes => ({ auc: new Map(), r2: new Map(), method: "", skipped });
   if (!t) return none("Logistic leakage probes: no target column was chosen.");
   if (t.binned) return linearProbes(ctx);
-  if (t.labels.length !== 2) {
-    return none(`Logistic leakage probes: they need a target with exactly two values, or a number column with more than ${THRESHOLDS.maxCategoricalTargetValues} distinct values, and "${t.name}" has ${t.labels.length} values; the lookup model's accuracy against the majority baseline is the leakage measure there.`);
+  if (t.labels.length > THRESHOLDS.maxCategoricalTargetValues) {
+    return none(`Logistic leakage probes: they need a target with at most ${THRESHOLDS.maxCategoricalTargetValues} classes, or a number column with more than ${THRESHOLDS.maxCategoricalTargetValues} distinct values, and "${t.name}" has ${t.labels.length}; the lookup model's accuracy against the majority baseline is the leakage measure there.`);
   }
+  if (t.labels.length > 2) return oneVsRestProbes(ctx);
   const candidates: number[] = [];
   for (let r = 0; r < ctx.table.rowCount; r++) if (t.codes[r]! >= 0) candidates.push(r);
   const { rows, sampled } = probeRows(candidates);
@@ -152,6 +153,42 @@ export function leakageProbes(ctx: Context): LeakageProbes {
   const method =
     `A logistic regression on this column alone, scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}) as out-of-fold AUC; ` +
     `flagged at ${THRESHOLDS.probeLeakAuc} or more. ${ENCODING} ${samplingSentence(rows.length, candidates.length, sampled)}`;
+  return { auc, r2: new Map(), method, skipped: null };
+}
+
+/**
+ * For a target with 3 to maxCategoricalTargetValues classes: for each class with at least 2k rows (and 2k rows of the
+ * other classes), a logistic regression on the column alone tells that class from the rest; the column's probe AUC is
+ * the mean of those out-of-fold AUCs (one-vs-rest macro AUC).
+ */
+function oneVsRestProbes(ctx: Context): LeakageProbes {
+  const t = ctx.target!;
+  const candidates: number[] = [];
+  for (let r = 0; r < ctx.table.rowCount; r++) if (t.codes[r]! >= 0) candidates.push(r);
+  const { rows, sampled } = probeRows(candidates);
+  const tasks: { y: Uint8Array; folds: Uint8Array }[] = [];
+  for (let c = 0; c < t.labels.length; c++) {
+    const y = Uint8Array.from(rows, (r) => (t.codes[r] === c ? 1 : 0));
+    if (enoughRows(y)) tasks.push({ y, folds: stratifiedFolds(y, K, THRESHOLDS.probeSeed) });
+  }
+  if (tasks.length === 0) {
+    return { auc: new Map(), r2: new Map(), method: "", skipped: `Logistic leakage probes: not enough rows to tell (no target class has ${2 * K} rows and ${2 * K} rows of other classes).` };
+  }
+  const auc = new Map<string, number>();
+  for (const p of ctx.profiles) {
+    if (p.index === t.index || p.index === ctx.splitColumn) continue;
+    const { features, skipped } = encodeColumn(p, ctx.table.columns[p.index]!, rows);
+    if (skipped) continue;
+    let sum = 0;
+    for (const task of tasks) sum += crossValidatedAuc(features.features, task.y, task.folds, K);
+    auc.set(p.name, sum / tasks.length);
+  }
+  const left = t.labels.length - tasks.length;
+  const method =
+    `One logistic regression per target class against the rest, on this column alone, each scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}); ` +
+    `the probe AUC is the mean of their out-of-fold AUCs over the ${tasks.length} classes with at least ${2 * K} rows` +
+    (left ? ` (${left} smaller ${left === 1 ? "class is" : "classes are"} left out)` : "") +
+    `; flagged at ${THRESHOLDS.probeLeakAuc} or more. ${ENCODING} ${samplingSentence(rows.length, candidates.length, sampled)}`;
   return { auc, r2: new Map(), method, skipped: null };
 }
 

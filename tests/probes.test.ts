@@ -92,7 +92,7 @@ describe("logistic leakage probes", () => {
 
   it("lists the probes among the checks run only when they ran", () => {
     expect(check(labelled(600), "y").checksRun).toContain("logistic leakage probes");
-    const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},${["a", "b", "c"][i % 3]}`).join("\n");
+    const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},c${i % 25}`).join("\n");
     expect(check(csv, "y").checksRun).not.toContain("logistic leakage probes");
     expect(check(splitFile(800, 0), "y").checksRun).toContain("adversarial validation of the split");
   });
@@ -104,11 +104,31 @@ describe("logistic leakage probes", () => {
     }
   });
 
-  it("explains that the probes need a two-class target", () => {
-    const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},${["a", "b", "c"][i % 3]}`).join("\n");
+  it("explains that the probes need a target with at most 20 classes, or a numeric one", () => {
+    const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},c${i % 25}`).join("\n");
     const r = check(csv, "y");
     expect(r.leakageScores.every((s) => Number.isNaN(s.probeAuc))).toBe(true);
-    expect(r.notChecked.some((s) => /^Logistic leakage probes: they need a target with exactly two values, or a number column with more than 20 distinct values, and "y" has 3 values;/.test(s))).toBe(true);
+    expect(r.notChecked.some((s) => /^Logistic leakage probes: they need a target with at most 20 classes, or a number column with more than 20 distinct values, and "y" has 25;/.test(s))).toBe(true);
+  });
+
+  it("scores a target with several classes by the mean one-vs-rest AUC, and finds a column that names the class", () => {
+    const rnd = seededRandom(53);
+    const lines = ["word,noise,y"];
+    const names = ["red", "green", "blue", "grey"];
+    for (let i = 0; i < 800; i++) {
+      const c = Math.floor(rnd() * 4);
+      // "word" names the class in one of two spellings (so it is not a one-to-one rewording), wrong in 1% of rows.
+      const word = rnd() < 0.01 ? names[(c + 1) % 4]! : names[c]!;
+      lines.push([rnd() < 0.5 ? word : word.toUpperCase(), rnd().toFixed(4), `k${c}`].join(","));
+    }
+    const r = check(lines.join("\n"), "y");
+    const by = (c: string) => r.leakageScores.find((s) => s.column === c)!;
+    expect(by("word").probeAuc).toBeGreaterThanOrEqual(0.98);
+    expect(by("word").flagged).toBe(true);
+    expect(Math.abs(by("noise").probeAuc - 0.5)).toBeLessThan(0.1);
+    const f = r.findings.find((x) => x.check === "single-feature-leakage" && x.column === "word")!;
+    expect(f.method).toMatch(/Second measure: One logistic regression per target class against the rest, on this column alone, each scored by 5-fold stratified cross-validation \(seed 42\); the probe AUC is the mean of their out-of-fold AUCs over the 4 classes with at least 10 rows/);
+    expect(r.checksRun).toContain("logistic leakage probes");
   });
 
   it("says there are not enough rows to tell when a class is too small", () => {

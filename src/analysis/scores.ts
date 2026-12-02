@@ -14,7 +14,7 @@ export function scoreHeaders(r: Pick<Report, "targetBinned">): string[] {
 export function probeColumnNote(r: Pick<Report, "targetBinned">): string {
   return r.targetBinned
     ? "Probe R² is the out-of-fold R squared of a linear regression on the column alone (n/a where it did not run); 0 means no better than predicting the mean."
-    : "Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).";
+    : "Probe AUC is the out-of-fold AUC of a logistic regression on the column alone; for a target with 3 to 20 classes, the mean of one-vs-rest AUCs (n/a where it did not run).";
 }
 
 /** One row of the single-column score table, as text. A probe that did not run shows "n/a". */

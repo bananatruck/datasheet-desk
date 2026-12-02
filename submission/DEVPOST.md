@@ -14,7 +14,7 @@ Your own CSV file works the same way, and it never leaves the browser tab.
 
 ## The AI in this project
 
-- Method: small logistic and linear regression models, trained in the browser on the file itself, as diagnostic probes. One-column logistic leakage probes predict a two-class target from each column alone (for a numeric target, one-column linear regressions scored by out-of-fold R²); adversarial validation trains a classifier to tell the file's test rows from its training rows. Every score is out of fold: an AUC from seeded 5-fold stratified cross-validation, or for a numeric target an R² from 5 seeded folds, on at most 5,000 rows.
+- Method: small logistic and linear regression models, trained in the browser on the file itself, as diagnostic probes. One-column logistic leakage probes predict the target from each column alone (one-vs-rest for 3 to 20 classes; for a numeric target, one-column linear regressions scored by out-of-fold R²); adversarial validation trains a classifier to tell the file's test rows from its training rows. Every score is out of fold: an AUC from seeded 5-fold stratified cross-validation, or for a numeric target an R² from 5 seeded folds, on at most 5,000 rows.
 - Role: they measure the file, they do not predict anything for the user. A probe AUC near 1 for one column is a leakage signal; an adversarial AUC well above 0.5 says the test rows differ from the training rows, and the one-column AUCs name the columns that differ.
 - Code: written from scratch in TypeScript (`src/analysis/model.ts`, `probes.ts`, `auc.ts`, `folds.ts`), running in the page's web worker with no library. No language model is used, and nothing is uploaded.
 - Representative input and output, from the built-in samples:
@@ -32,7 +32,7 @@ A careful reviewer catches these before training, but most people training on a 
 Datasheet Desk is a browser-only tool for someone about to train a model on a CSV file.
 Drop the file in, pick the target column (it is guessed for you), and get three groups of checks:
 
-- Label leakage: columns that predict the target suspiciously well on their own (held-out accuracy of a one-column lookup model against the majority baseline, and the out-of-fold score of a one-column probe, AUC of a logistic regression for a two-class target or R² of a linear regression for a numeric one, both shown for every column), columns that restate the target, and identifier-like columns.
+- Label leakage: columns that predict the target suspiciously well on their own (held-out accuracy of a one-column lookup model against the majority baseline, and the out-of-fold score of a one-column probe, AUC of a logistic regression for a target with up to 20 classes or R² of a linear regression for a numeric one, both shown for every column), columns that restate the target, and identifier-like columns.
 - Train and test contamination: exact duplicates, near duplicates, rows that repeat with a different label, and how many test rows have a copy in training, measured on a seeded split and as an expected count over all random splits. When the file has its own split column, adversarial validation: a logistic regression trained to tell test rows from training rows, with its cross-validated AUC and the columns that drive it.
 - The basics: missing values per column, constant and near-constant columns, mixed types in one column, impossible values, class imbalance, rows with the wrong number of fields, and date columns where the target changes over time so a random split leaks the future.
 
@@ -69,7 +69,7 @@ Simple, stated methods go a long way: a one-column lookup model and a duplicate 
 - A known failure case: the probes are linear, so a numeric column whose target is 1 only inside a middle range scores near AUC 0.5 on the probe. Only the one-column lookup model's bins catch it; a unit test pins both halves of that behaviour.
 - A genuinely strong feature is also flagged as single-feature leakage; the finding asks whether the column is known at prediction time.
 - Leakage through two columns together, and leakage that needs domain knowledge, are not found.
-- UTF-8 text files only; the whole file is held in the browser's memory. The models are fitted on at most 5,000 rows; the leakage probes need a two-class target or a numeric one (targets with 3 to 20 classes get the lookup model only), and adversarial validation needs a file with its own split column.
+- UTF-8 text files only; the whole file is held in the browser's memory. The models are fitted on at most 5,000 rows; the leakage probes need a target with at most 20 classes or a numeric one, and adversarial validation needs a file with its own split column.
 - How the main feature was tested: 123 unit tests (Vitest) check the AUC against hand-worked cases with ties, the folds and the seeded sample, that a planted leaking column scores above 0.99 out of fold while a shuffled label stays within 0.08 of 0.5, that a shifted test split is detected and a random one is not, and that every planted problem in the samples is found with its exact count. A headless Chromium test of the production build (27 checks) presses all three sample buttons, checks the findings on screen, saves the datasheet, and reads a generated 50 MB file without blocking the page for 250 ms or more.
 
 ## How it was made
