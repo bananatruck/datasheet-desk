@@ -28,17 +28,23 @@ export const ALWAYS_NOT_CHECKED = [
 ];
 
 export function analyse(table: Table, targetIndex: number | null, opts: { fileName: string; today: Date; profiles?: ColumnProfile[] }): Report {
-  const profiles = opts.profiles ?? profileTable(table);
+  let profiles = opts.profiles ?? profileTable(table);
   const today = Date.UTC(opts.today.getUTCFullYear(), opts.today.getUTCMonth(), opts.today.getUTCDate());
   const splitColumn = findSplitColumn(table);
   const target = targetIndex === null || targetIndex === splitColumn ? null : encodeTarget(table, profiles[targetIndex]!);
+  if (target && !target.binned) {
+    // A class target's only missing cells are empty ones, so every measurement of it uses that rule; the cached
+    // profiles stay as they are, so the column counts tokens as missing again when it is a feature.
+    profiles = profiles.map((p) => (p.index === target.index ? profileColumn(table, p.index, true) : p));
+  }
   const split = makeSplit(table, splitColumn);
   const idLike = idLikeColumns(profiles, table.rowCount, [targetIndex, splitColumn]);
   const ctx: Context = { table, profiles, target, split, splitColumn, idLike, today };
 
   const { findings: leak, scores, probesSkipped, skipped: leakSkipped } = leakageChecks(ctx);
   const shift = adversarialValidation(ctx);
-  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...(shift.finding ? [shift.finding] : []), ...basicChecks(ctx), ...dateChecks(ctx)];
+  const dates = dateChecks(ctx);
+  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...(shift.finding ? [shift.finding] : []), ...basicChecks(ctx), ...dates.findings];
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
 
   const notChecked: string[] = [];
@@ -51,13 +57,15 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   if (leakSkipped) notChecked.push(leakSkipped);
   if (probesSkipped) notChecked.push(probesSkipped);
   if (shift.skipped) notChecked.push(shift.skipped);
+  notChecked.push(...dates.skipped);
   if (!profiles.some((p) => p.kind === "date")) notChecked.push("Dates and random splits: no column was recognised as a date (formats read: YYYY-MM-DD, YYYY/MM/DD with optional time, and MM/DD/YYYY).");
   notChecked.push(...ALWAYS_NOT_CHECKED);
 
   const checksRun = [
-    scores.length > 0 ? "single-feature leakage" : null,
+    scores.length > 0 && !leakSkipped ? "single-feature leakage" : null,
     scores.length > 0 && !target?.binned ? "rewording of the target" : null,
     scores.some((s) => Number.isFinite(s.probeAuc)) ? "logistic leakage probes" : null,
+    scores.some((s) => Number.isFinite(s.probeR2)) ? "linear leakage probes" : null,
     !tooFew ? "identifier-like columns" : null,
     "exact duplicates",
     "near duplicates",
@@ -69,7 +77,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
     "mixed types",
     "impossible values",
     target && !target.binned ? "class imbalance" : null,
-    target && profiles.some((p) => p.kind === "date") ? "dates and random splits" : null,
+    dates.compared > 0 ? "dates and random splits" : null,
     "rows with the wrong number of fields",
   ].filter((x): x is string => x !== null);
 

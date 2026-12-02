@@ -48,6 +48,16 @@ describe("scaling inside a fold", () => {
     expect(a[5]).toBeCloseTo(0, 12); // a missing held-out cell takes the training mean, which scales to 0
     expect(scaleOnTraining(Float64Array.from([3, 3, 3, 3, 9, 1]), train)).toBeNull();
   });
+
+  it("standardises values whose squares overflow a double", () => {
+    // (1e200)^2 is Infinity; the training spread must still come out finite.
+    const train = Uint8Array.from([1, 1, 1, 1, 0]);
+    expect([...scaleOnTraining(Float64Array.from([-1e200, 1e200, -1e200, 1e200, 3e200]), train)!]).toEqual([-1, 1, -1, 1, 3]);
+    expect([...scaleOnTraining(Float64Array.from([-1, 1, -1, 1, 3]), train)!]).toEqual([-1, 1, -1, 1, 3]);
+    expect([...scaleOnTraining(Float64Array.from([-1.7e308, 1.7e308, -1.7e308, 1.7e308, 0]), train)!]).toEqual([-1, 1, -1, 1, 0]);
+    // A missing training cell takes the training mean, which must not overflow on the way either.
+    expect([...scaleOnTraining(Float64Array.from([1.7e308, 1.7e308, NaN, -1.7e308, 0]), train)!].map((z) => Number.isFinite(z))).toEqual([true, true, true, true, true]);
+  });
 });
 
 describe("logistic regression", () => {

@@ -17,6 +17,19 @@ export function sampleRows(n: number, cap: number, seed: number): Int32Array {
   return idx.slice(0, cap).sort();
 }
 
+/** Fold numbers 0..k-1 for n rows: the rows are shuffled with a fixed seed and dealt out in turn. */
+export function seededFolds(n: number, k: number, seed: number): Uint8Array {
+  const rows = Array.from({ length: n }, (_, i) => i);
+  const rand = seededRandom(seed);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [rows[i], rows[j]] = [rows[j]!, rows[i]!];
+  }
+  const folds = new Uint8Array(n);
+  rows.forEach((r, i) => (folds[r] = i % k));
+  return folds;
+}
+
 /**
  * Stratified fold numbers 0..k-1 for rows with binary labels: each class is shuffled with a fixed seed and dealt out in
  * turn, so every fold holds nearly the same share of each class and the same file always gets the same folds.

@@ -2,7 +2,7 @@ import { binOf, quantileCuts } from "./stats.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
 import { MISSING } from "./values.ts";
-import { auc2, leakageProbes } from "./probes.ts";
+import { auc2, aucReaches, leakageProbes } from "./probes.ts";
 import { fmt, pct, type Context, type Finding, type LeakageScore } from "./types.ts";
 
 /**
@@ -149,6 +149,12 @@ const LEAK_METHOD =
   `Numbers and dates with more than ${THRESHOLDS.leakageMaxExactValues} distinct values are cut into ${THRESHOLDS.leakageBins} quantile bins; every other value is its own key, and missing counts as a value. ` +
   `Flagged when held-out accuracy is at least ${THRESHOLDS.leakageMinAccuracy} and the normalised gain over always predicting the majority class is at least ${THRESHOLDS.leakageMinGain}.`;
 
+/** The probe's score for sorting when the lookup model did not run; a probe that did not run sorts last. */
+function probeScore(s: LeakageScore): number {
+  const v = Number.isFinite(s.probeR2) ? s.probeR2 : s.probeAuc;
+  return Number.isFinite(v) ? v : -Infinity;
+}
+
 export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[]; probesSkipped: string | null; skipped: string | null } {
   const findings: Finding[] = [];
   const scores: LeakageScore[] = [];
@@ -157,6 +163,7 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     return { findings, scores, probesSkipped: null, skipped: null };
   }
   // The lookup model needs labelled rows on both sides of the split; the reason is reported rather than a NaN score.
+  // Rewording and the probes use every labelled row and do not need the split, so they run either way.
   let labelledTest = 0;
   let labelledTrain = 0;
   for (let r = 0; r < ctx.table.rowCount; r++) {
@@ -164,10 +171,10 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     if (ctx.split.isTest[r]) labelledTest++;
     else labelledTrain++;
   }
-  if (labelledTest === 0 || labelledTrain === 0) {
-    const skipped = `Label leakage and rewording: no test row of the split has a value in "${t.name}" (or no training row does), so there is nothing to score held out.`;
-    return { findings, scores, probesSkipped: null, skipped };
-  }
+  const lookupRuns = labelledTest > 0 && labelledTrain > 0;
+  const skipped = lookupRuns
+    ? null
+    : `Single-column lookup model: no test row of the split has a value in "${t.name}" (or no training row does), so there is nothing to score held out; rewording and the probes, which do not need the split, still ran.`;
   const probes = leakageProbes(ctx);
   for (const p of ctx.profiles) {
     if (p.index === t.index || p.index === ctx.splitColumn) continue;
@@ -188,12 +195,13 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         evidence: reword.pairs.slice(0, THRESHOLDS.maxEvidence).map(([v, y]) => `"${v}" pairs with target "${y}"`),
       });
     }
-    const s = singleFeatureScore(ctx, p);
+    const s = lookupRuns ? singleFeatureScore(ctx, p) : { accuracy: NaN, baseline: NaN, tested: 0 };
     const gain = normalisedGain(s.accuracy, s.baseline);
     const probeAuc = probes.auc.get(p.name) ?? NaN;
+    const probeR2 = probes.r2.get(p.name) ?? NaN;
     const byLookup = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
-    const flagged = byLookup || probeAuc >= THRESHOLDS.probeLeakAuc;
-    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, flagged });
+    const flagged = byLookup || aucReaches(probeAuc, THRESHOLDS.probeLeakAuc) || aucReaches(probeR2, THRESHOLDS.probeLeakR2);
+    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, probeR2, flagged });
     if (flagged && !isReword) {
       findings.push({
         check: "single-feature-leakage",
@@ -201,10 +209,13 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         severity: "problem",
         column: p.name,
         title: `"${p.name}" alone predicts the target suspiciously well`,
-        method: LEAK_METHOD + (probes.method ? ` Second measure: ${probes.method}` : ""),
+        method: lookupRuns ? LEAK_METHOD + (probes.method ? ` Second measure: ${probes.method}` : "") : probes.method,
         value:
-          `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows` +
-          (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : ""),
+          (lookupRuns
+            ? `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows`
+            : `lookup model not scored (no held-out row has a target)`) +
+          (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : "") +
+          (Number.isFinite(probeR2) ? `; linear probe out-of-fold R² ${auc2(probeR2)}` : ""),
         evidence: [
           p.missing > 0 ? `${p.missing} missing cells in this column; whether a value is missing can itself carry the label` : `no missing cells`,
           `ask whether this column is known at prediction time, before the outcome happens`,
@@ -212,6 +223,7 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
       });
     }
   }
-  scores.sort((a, b) => b.gain - a.gain || b.accuracy - a.accuracy);
-  return { findings, scores, probesSkipped: probes.skipped, skipped: null };
+  if (lookupRuns) scores.sort((a, b) => b.gain - a.gain || b.accuracy - a.accuracy);
+  else scores.sort((a, b) => probeScore(b) - probeScore(a));
+  return { findings, scores, probesSkipped: probes.skipped, skipped };
 }

@@ -1,7 +1,7 @@
 """Browser test for the built site: python3 e2e/check_app.py [--large-mb 50]
 
 Serves dist/ under /datasheet-desk/, drives headless Chromium with Playwright, and checks:
-both samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
+the three samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
 and that a large generated file is parsed without blocking the page.
 Set CHROMIUM_PATH to use a specific Chromium build.
 """
@@ -42,6 +42,12 @@ def serve(tmp):
     return server, f"http://127.0.0.1:{server.server_address[1]}/datasheet-desk/"
 
 
+def probe_cell(page, column):
+    """The probe column's cell in the score table row of one column (the table may be collapsed)."""
+    row = page.locator("details.scores tbody tr").filter(has=page.locator(f'th:text-is("{column}")'))
+    return row.locator("td").nth(3).text_content()
+
+
 def counts(page):
     return page.locator(".counts").inner_text().replace("\n", " ")
 
@@ -76,7 +82,9 @@ def main():
                 check(needle in text, f"leaky sample finding: {needle}")
             check(page.locator("#target").input_value() == "11", "target guessed as the last column (churned)")
             scores = page.locator("details.scores").text_content()
-            check("Probe AUC (5-fold)" in scores and "0.99" in scores, "score table shows the out-of-fold probe AUC")
+            check("Probe AUC (5-fold)" in scores, "score table has the probe AUC column")
+            cell = probe_cell(page, "cancellation_date")
+            check(cell == "0.99", f"score table shows the out-of-fold probe AUC of the leaking column ({cell})")
 
             with page.expect_download() as dl:
                 page.get_by_role("button", name="Save datasheet (.md)").click()
@@ -84,16 +92,39 @@ def main():
             check(dl.value.suggested_filename == "churn-leaky.datasheet.md", "datasheet file name")
             check(md.startswith("# Datasheet: churn-leaky.csv") and "## What was not checked" in md, "datasheet content")
 
+            page.select_option("#target", label="monthly_spend")
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
+            scores = page.locator("details.scores").text_content()
+            check("Probe R² (5-fold)" in scores, "a numeric target gets the linear probe's out-of-fold R squared column")
+            cell = probe_cell(page, "plan")
+            check(cell == "0.94", f"the R squared cell of the column that sets the price is filled ({cell})")
+
+            page.get_by_role("button", name="Copy Markdown").click()
+            page.wait_for_function("document.querySelector('#copied').textContent !== ''")
             page.select_option("#target", label="(none)")
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
+            copied = page.locator("#copied").inner_text()
+            check(copied == "", f"the copy message is cleared when the target changes the datasheet ({copied!r})")
             check("Label leakage, rewording" in page.locator("#sections").inner_text(), "no target: the skipped checks are listed")
 
+            page.get_by_role("button", name="Copy Markdown").click()
+            page.wait_for_function("document.querySelector('#copied').textContent !== ''")
             hidden = page.evaluate("document.querySelector('[data-sample=\"churn-clean.csv\"]').click(), document.getElementById('results').hidden")
             check(hidden, "old results are hidden as soon as another file starts loading")
             page.wait_for_function("document.querySelector('#status').textContent.includes('churn-clean.csv')")
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
             c = counts(page)
             check("0 problems" in c and "0 warnings" in c, f"clean sample has no problems or warnings ({c})")
+            copied = page.locator("#copied").inner_text()
+            check(copied == "", f"the previous file's copy message is cleared for the next file ({copied!r})")
+
+            page.get_by_role("button", name="Shifted split sample").click()
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked churn-shifted.csv')")
+            c = counts(page)
+            check(c.startswith("0 problems 1 warning 2 notes"), f"shifted split sample has 0 problems and 1 warning ({c})")
+            text = page.locator("#sections").text_content()
+            check("A classifier can tell the test rows from the training rows (AUC 1.00)" in text, "shifted split sample: adversarial validation warns")
+            check('"signup_date" alone: out-of-fold AUC 1.00' in text and '"monthly_spend" alone: out-of-fold AUC 0.72' in text, "shifted split sample: the drifting columns are named")
 
             page.evaluate(
                 """async () => { const text = await (await fetch('samples/churn-leaky.csv')).text();
@@ -115,6 +146,15 @@ def main():
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked shifted.csv')")
             text = page.locator("#sections").text_content()
             check("A classifier can tell the test rows from the training rows" in text and '"x" alone: out-of-fold AUC' in text, "adversarial validation warns about a shifted split and names the column")
+
+            page.evaluate(
+                """() => { const bytes = new Uint8Array(200); bytes.set([0x50, 0x4b, 0x03, 0x04]);
+                const dt = new DataTransfer(); dt.items.add(new File([bytes], 'book.xlsx'));
+                document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
+            )
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Could not check')")
+            status = page.locator("#status").inner_text()
+            check("Excel workbook (.xlsx)" in status and page.locator("#results").is_hidden(), f"an Excel workbook is refused with a message ({status})")
 
             page.set_viewport_size({"width": 390, "height": 844})
             overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")

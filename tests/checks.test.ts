@@ -4,7 +4,7 @@ import { findSplitColumn, guessTarget, isIdName, makeSplit } from "../src/analys
 import { toMarkdown } from "../src/analysis/datasheet.ts";
 import { totalVariation } from "../src/analysis/dates.ts";
 import { normalisedGain } from "../src/analysis/leakage.ts";
-import { analyse } from "../src/analysis/report.ts";
+import { analyse, profileTable } from "../src/analysis/report.ts";
 import { binOf, quantileCuts, seededRandom } from "../src/analysis/stats.ts";
 import { tableFromText } from "../src/analysis/table.ts";
 import type { CheckId, Report } from "../src/analysis/types.ts";
@@ -99,6 +99,24 @@ describe("label leakage", () => {
     expect(of(r, "target-rewording")).toEqual([]);
   });
 
+  it("measures the target's missing cells, distinct values and top value with the same rule, and features keep the tokens", () => {
+    // 30 "None" and 10 "Mild" targets; "prior" holds the same words but is a feature.
+    const t = tableFromText(csvOf(["x", "prior", "severity"], 40, (i) => [i, i < 30 ? "None" : "Mild", i < 30 ? "None" : "Mild"]).replace("\n0,None,None", "\n0,None,"));
+    const profiles = profileTable(t);
+    const r = analyse(t, 2, { fileName: "t.csv", today, profiles });
+    const sev = r.columnSummaries.find((c) => c.name === "severity")!;
+    expect([sev.missing, sev.distinct, sev.topValue]).toEqual([1, 2, "None"]);
+    expect(of(r, "missing-values").map((f) => [f.column, f.value])).toEqual([
+      ["prior", "30 of 40 rows"],
+      ["severity", "1 of 40 rows"],
+    ]);
+    expect(of(r, "missing-values")[1]!.method).toMatch(/^Counts empty cells only: in the target column, words such as "None" or "NA" are classes\./);
+    // The same cached profiles, with another target: "severity" is a feature again and its tokens count as missing.
+    const r2 = analyse(t, 1, { fileName: "t.csv", today, profiles });
+    expect(r2.columnSummaries.find((c) => c.name === "severity")!.missing).toBe(30);
+    expect(r2.columnSummaries.find((c) => c.name === "prior")!.missing).toBe(0);
+  });
+
   it("keeps target values such as None and NA as classes; only empty target cells are missing", () => {
     const r = check(csvOf(["x", "severity"], 40, (i) => [i, ["None", "Mild", "Severe", "None"][i % 4]!]), "severity");
     expect(r.targetClasses).toEqual([{ label: "None", count: 20 }, { label: "Mild", count: 10 }, { label: "Severe", count: 10 }]);
@@ -129,12 +147,30 @@ describe("label leakage", () => {
     expect(check("a,b\n1,2\n", "b").rows).toBe(1);
   });
 
-  it("says leakage was not checked when no held-out row has a target", () => {
+  it("says the lookup model was not scored when no held-out row has a target", () => {
     const rows = Array.from({ length: 22 }, (_, i) => (i < 20 ? `${i},${i % 2},train` : `${i},,test`));
     const r = check(["x,y,split", ...rows].join("\n"), "y");
-    expect(r.leakageScores).toEqual([]);
+    expect(r.leakageScores.every((s) => Number.isNaN(s.accuracy) && Number.isNaN(s.gain))).toBe(true);
     expect(r.checksRun).not.toContain("single-feature leakage");
-    expect(r.notChecked).toContain('Label leakage and rewording: no test row of the split has a value in "y" (or no training row does), so there is nothing to score held out.');
+    expect(r.notChecked.some((s) => s.startsWith('Single-column lookup model: no test row of the split has a value in "y"'))).toBe(true);
+  });
+
+  it("still checks rewording and runs the probes when only the lookup model lacks held-out labels", () => {
+    // 60 labelled training rows where "plan" rewords the target, then 10 test rows with no target.
+    const rows = Array.from({ length: 70 }, (_, i) =>
+      i < 60 ? `${i % 2 ? "gold" : "basic"},${(i * 7) % 13},${i % 2 ? "yes" : "no"},train` : `basic,${i % 13},,test`,
+    );
+    const r = check(["plan,noise,y,split", ...rows].join("\n"), "y");
+    expect(of(r, "target-rewording").map((f) => f.column)).toEqual(["plan"]);
+    expect(r.checksRun).toContain("rewording of the target");
+    expect(r.checksRun).toContain("logistic leakage probes");
+    expect(r.checksRun).not.toContain("single-feature leakage");
+    expect(r.notChecked).toContain('Single-column lookup model: no test row of the split has a value in "y" (or no training row does), so there is nothing to score held out; rewording and the probes, which do not need the split, still ran.');
+    const plan = r.leakageScores.find((s) => s.column === "plan")!;
+    expect(Number.isNaN(plan.accuracy)).toBe(true);
+    expect(plan.probeAuc).toBeGreaterThanOrEqual(0.98);
+    expect(plan.flagged).toBe(true);
+    expect(r.leakageScores[0]!.column).toBe("plan");
   });
 
   it("says what it skipped when there is no target", () => {
@@ -148,10 +184,15 @@ describe("contamination", () => {
   it("counts exact copies, near copies and conflicting labels", () => {
     const csv = ["name,score,y", "Ann,10.01,a", "Bob,20,b", "Bob,20,b", "  ann ,10.02,a", "Cy,30,a", "Cy,30,b"].join("\n");
     const r = check(csv, "y");
-    expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra copies/);
-    expect(of(r, "near-duplicates")[0]!.value).toMatch(/^1 rows/);
-    expect(of(r, "conflicting-labels")[0]!.value).toBe("1 rows");
+    expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra copy \(/);
+    expect(of(r, "near-duplicates")[0]!.value).toMatch(/^1 row \(/);
+    expect(of(r, "conflicting-labels")[0]!.value).toBe("1 row");
     expect(of(r, "conflicting-labels")[0]!.evidence[0]).toMatch(/row 6 matches row 5/);
+    expect([of(r, "exact-duplicates")[0]!.title, of(r, "near-duplicates")[0]!.title, of(r, "conflicting-labels")[0]!.title]).toEqual([
+      "1 row is an exact copy of an earlier row",
+      "1 row nearly repeats an earlier row",
+      "1 row repeats another row with a different target",
+    ]);
   });
 
   it("uses the file's own split column when there is one", () => {
@@ -225,7 +266,8 @@ describe("basics", () => {
 
   it("applies name rules for impossible values", () => {
     const r = check(csvOf(["age", "pct_done", "lat", "y"], 30, (i) => [i === 2 ? 140 : 30, i === 5 ? 101 : 50, i === 7 ? -91 : 10, i % 2]), "y");
-    expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 rows", "pct_done:1 rows", "lat:1 rows"]);
+    expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 row", "pct_done:1 row", "lat:1 row"]);
+    expect(of(r, "impossible-values")[0]!.title).toBe('"age" has 1 value that looks impossible');
   });
 
   it("applies every rule whose word is in the column name", () => {
@@ -262,6 +304,28 @@ describe("basics", () => {
   it("does not read drift into the order of rows that share one date", () => {
     const r = check(csvOf(["d", "y"], 200, (i) => ["2024-01-01", i < 100 ? 0 : 1]), "y");
     expect(of(r, "date-random-split")).toEqual([]);
+  });
+
+  it("names every date column it could not compare and why, and lists the date check as run only when one was compared", () => {
+    // "same" has one date; "few" has 30 dated rows; "flat" has one target value on its dated rows; "d" is compared.
+    const csv = csvOf(["same", "few", "flat", "d", "y"], 200, (i) => [
+      "2024-01-01",
+      i < 30 ? `2024-02-${String(1 + (i % 28)).padStart(2, "0")}` : "",
+      i % 2 === 0 ? `2024-03-${String(1 + (i % 28)).padStart(2, "0")}` : "",
+      `2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`,
+      i % 2,
+    ]);
+    const r = check(csv, "y");
+    expect(of(r, "date-random-split").map((f) => f.column)).toEqual(["d"]);
+    expect(r.checksRun).toContain("dates and random splits");
+    expect(r.notChecked.filter((s) => s.startsWith("Dates and random splits:"))).toEqual([
+      'Dates and random splits: "same" was not compared, because every row with a date and a target shares one date, so the earliest and latest quarters cannot be told apart.',
+      'Dates and random splits: "few" was not compared, because only 30 rows have both a date and a target (40 needed).',
+      'Dates and random splits: "flat" was not compared, because every row with a date has the same target value; the leakage checks cover a date that only appears with one label.',
+    ]);
+    const one = check(csvOf(["same", "y"], 200, (i) => ["2024-01-01", i % 2]), "y");
+    expect(one.checksRun).not.toContain("dates and random splits");
+    expect(one.notChecked.some((s) => s.startsWith('Dates and random splits: "same" was not compared'))).toBe(true);
   });
 
   it("keeps rows that share a boundary date in the same group", () => {
@@ -310,6 +374,9 @@ describe("datasheet", () => {
     expect(md).toContain("\\<img src=x onerror=alert(1)\\>");
     expect(md).toContain("\\`code\\` \\*b\\* \\[l](u)");
     expect(md).toMatch(/"note ## Injected" is missing in/);
+    // Underscores open emphasis, & opens an entity such as &copy;, and ~~ opens strikethrough in GitHub Markdown.
+    const md2 = toMarkdown(check(["x,y", ...Array.from({ length: 30 }, (_, i) => `${i},${["__cat__", "&copy;", "~~gone~~"][i % 3]}`)].join("\n"), "y"));
+    expect(md2).toContain('"\\_\\_cat\\_\\_" 10, "\\&copy;" 10, "\\~\\~gone\\~\\~" 10');
   });
 });
 
@@ -322,5 +389,16 @@ describe("scale", () => {
     expect(r.targetClasses[59999]).toEqual({ label: "T59999", count: 1 });
     // One pass takes well under a second; a scan of every row per class took minutes.
     expect(performance.now() - t0).toBeLessThan(5000);
+  });
+});
+
+describe("numbers too large to store", () => {
+  it("are reported with their rows, since they read as infinity in every computation", () => {
+    const r = check(csvOf(["reading", "y"], 60, (i) => [i === 5 ? "1e400" : i === 9 ? "-2E999" : i * 1.5, i % 2]), "y");
+    const [f] = of(r, "impossible-values");
+    expect(f?.column).toBe("reading");
+    expect(f?.title).toBe('"reading" has 2 numbers too large to store');
+    expect(f?.value).toBe("2 rows");
+    expect(f?.evidence.join(" ")).toMatch(/1e400/);
   });
 });

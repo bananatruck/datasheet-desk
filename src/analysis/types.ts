@@ -73,6 +73,8 @@ export interface LeakageScore {
   gain: number;
   /** Out-of-fold AUC of the one-column logistic probe; NaN when the probe did not run on this column. */
   probeAuc: number;
+  /** Out-of-fold R squared of the one-column linear probe, for a numeric target; NaN otherwise. */
+  probeR2: number;
   flagged: boolean;
 }
 
@@ -105,3 +107,13 @@ export interface Report {
 export const fmt = (x: number, digits = 3): string => (Number.isFinite(x) ? x.toFixed(digits) : "n/a");
 export const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
 export const rowList = (rows: number[]): string => rows.map((r) => `row ${r}`).join(", ");
+
+/** "1 warning", "2 warnings": how many findings of one severity a report has, in words. */
+export function severityCount(r: Pick<Report, "findings">, severity: Finding["severity"]): string {
+  return counted(r.findings.filter((f) => f.severity === severity).length, severity);
+}
+
+/** A count with its noun, singular for one: counted(1, "row") is "1 row", counted(2, "copy", "copies") is "2 copies". */
+export function counted(n: number, singular: string, plural = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}

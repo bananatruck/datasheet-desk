@@ -25,8 +25,8 @@ function varies(x: Float64Array): boolean {
 }
 
 /**
- * Encodes one column for the sampled rows. Numbers, dates and booleans give their value (NaN where a cell is missing
- * or of another type), plus a 0/1 "missing" feature when any cell is missing. Text with at most probeMaxOneHot
+ * Encodes one column for the sampled rows. Numbers, dates and booleans give their value (NaN where a cell is missing,
+ * of another type, or too large to hold as a finite number), plus a 0/1 "missing" feature when any cell is missing. Text with at most probeMaxOneHot
  * distinct values gives one 0/1 feature per value (missing is its own value). Text with more values is not used.
  * Features that do not vary on the sampled rows are dropped, so a constant column gives none.
  */
@@ -42,7 +42,8 @@ export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array):
     let present = 0;
     for (let i = 0; i < m; i++) {
       const r = rows[i]!;
-      if (fitsKind(p.kind, p.kinds[r]!)) {
+      // A value such as 1e400 reads as a number but overflows to Infinity; the model treats it as missing.
+      if (fitsKind(p.kind, p.kinds[r]!) && Number.isFinite(p.nums[r]!)) {
         value[i] = p.nums[r]!;
         present++;
       } else {
@@ -82,28 +83,31 @@ export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array):
  */
 export function scaleOnTraining(x: Float64Array, train: ArrayLike<number>): Float64Array | null {
   const n = x.length;
-  let sum = 0;
+  // Sums and squares are taken in units of the largest training magnitude, so they stay finite for values near 1e308.
+  let unit = 0;
   let present = 0;
   let count = 0;
   for (let i = 0; i < n; i++) {
     if (!train[i]) continue;
     count++;
     if (!Number.isNaN(x[i]!)) {
-      sum += x[i]!;
+      unit = Math.max(unit, Math.abs(x[i]!));
       present++;
     }
   }
-  if (count === 0) return null;
-  const fill = present ? sum / present : 0;
+  if (count === 0 || !(unit > 0)) return null;
+  let sum = 0;
+  for (let i = 0; i < n; i++) if (train[i] && !Number.isNaN(x[i]!)) sum += x[i]! / unit;
+  const fill = present ? (sum / present) * unit : 0;
   const out = Float64Array.from(x, (v) => (Number.isNaN(v) ? fill : v));
   let mean = 0;
-  for (let i = 0; i < n; i++) if (train[i]) mean += out[i]!;
+  for (let i = 0; i < n; i++) if (train[i]) mean += out[i]! / unit;
   mean /= count;
   let v = 0;
-  for (let i = 0; i < n; i++) if (train[i]) v += (out[i]! - mean) ** 2;
+  for (let i = 0; i < n; i++) if (train[i]) v += (out[i]! / unit - mean) ** 2;
   const sd = Math.sqrt(v / count);
-  if (!(sd > 1e-12)) return null;
-  for (let i = 0; i < n; i++) out[i] = (out[i]! - mean) / sd;
+  if (!(sd * unit > 1e-12)) return null;
+  for (let i = 0; i < n; i++) out[i] = (out[i]! / unit - mean) / sd;
   return out;
 }
 
@@ -232,6 +236,83 @@ export function predictLogit(model: Logistic, X: Float64Array[], n: number): Flo
     for (let i = 0; i < n; i++) z[i]! += wf * x[i]!;
   }
   return z;
+}
+
+/**
+ * Fits a linear regression with a small L2 penalty on the rows where train[i] is 1, in closed form: the inputs are
+ * already scaled on those rows, the target is centred on their mean, and (X'X / n + l2 I) w = X'y / n is solved by
+ * Gaussian elimination with partial pivoting. Returns the weights and the intercept (the training mean of y).
+ */
+export function fitLinear(X: Float64Array[], y: ArrayLike<number>, train: ArrayLike<number>): { weights: Float64Array; intercept: number } {
+  const d = X.length;
+  const n = y.length;
+  let count = 0;
+  let mean = 0;
+  for (let i = 0; i < n; i++) {
+    if (!train[i]) continue;
+    count++;
+    mean += y[i]!;
+  }
+  if (count === 0) return { weights: new Float64Array(d), intercept: 0 };
+  mean /= count;
+  // Augmented matrix [A | b], A = X'X / n + l2 I, b = X'(y - mean) / n.
+  const A = Array.from({ length: d }, () => new Float64Array(d + 1));
+  for (let f = 0; f < d; f++) {
+    for (let g = f; g < d; g++) {
+      let s = 0;
+      for (let i = 0; i < n; i++) if (train[i]) s += X[f]![i]! * X[g]![i]!;
+      A[f]![g] = s / count;
+      A[g]![f] = s / count;
+    }
+    A[f]![f]! += THRESHOLDS.probeL2;
+    let s = 0;
+    for (let i = 0; i < n; i++) if (train[i]) s += X[f]![i]! * (y[i]! - mean);
+    A[f]![d] = s / count;
+  }
+  for (let c = 0; c < d; c++) {
+    let p = c;
+    for (let r = c + 1; r < d; r++) if (Math.abs(A[r]![c]!) > Math.abs(A[p]![c]!)) p = r;
+    [A[c], A[p]] = [A[p]!, A[c]!];
+    for (let r = c + 1; r < d; r++) {
+      const m = A[r]![c]! / A[c]![c]!;
+      for (let k = c; k <= d; k++) A[r]![k]! -= m * A[c]![k]!;
+    }
+  }
+  const w = new Float64Array(d);
+  for (let c = d - 1; c >= 0; c--) {
+    let s = A[c]![d]!;
+    for (let k = c + 1; k < d; k++) s -= A[c]![k]! * w[k]!;
+    w[c] = s / A[c]![c]!;
+  }
+  return { weights: w, intercept: mean };
+}
+
+/**
+ * Out-of-fold R squared of a linear regression: for each fold, scale the features and fit on the other folds and
+ * predict this fold's rows; then 1 minus the sum of squared out-of-fold errors over the sum of squares about the mean.
+ * 0 means no better than predicting the mean; it can be below 0 when the model does worse than the mean.
+ */
+export function crossValidatedR2(X: Float64Array[], y: Float64Array, folds: Uint8Array, k: number): number {
+  const n = y.length;
+  const train = new Uint8Array(n);
+  let sse = 0;
+  for (let f = 0; f < k; f++) {
+    for (let i = 0; i < n; i++) train[i] = folds[i] === f ? 0 : 1;
+    const scaled = X.map((x) => scaleOnTraining(x, train)).filter((x): x is Float64Array => x !== null);
+    const m = fitLinear(scaled, y, train);
+    for (let i = 0; i < n; i++) {
+      if (train[i]) continue;
+      let p = m.intercept;
+      for (let g = 0; g < scaled.length; g++) p += m.weights[g]! * scaled[g]![i]!;
+      sse += (y[i]! - p) ** 2;
+    }
+  }
+  let mean = 0;
+  for (const v of y) mean += v;
+  mean /= n;
+  let sst = 0;
+  for (const v of y) sst += (v - mean) ** 2;
+  return sst > 0 ? 1 - sse / sst : NaN;
 }
 
 /**

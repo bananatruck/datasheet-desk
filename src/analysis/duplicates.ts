@@ -1,6 +1,6 @@
 import { THRESHOLDS } from "./thresholds.ts";
 import { DATE, DECIMAL, INTEGER, MISSING } from "./values.ts";
-import { fmt, pct, rowList, type Context, type Finding } from "./types.ts";
+import { counted, fmt, pct, rowList, type Context, type Finding } from "./types.ts";
 
 /** One cell of a row key: its length, then its text, so no cell content can shift the boundary between cells. */
 const part = (s: string): string => `${s.length}:${s}`;
@@ -63,9 +63,9 @@ export function duplicateChecks(ctx: Context): Finding[] {
       check: "exact-duplicates",
       section: "contamination",
       severity: "warning",
-      title: `${exactExtra} rows are exact copies of an earlier row`,
+      title: exactExtra === 1 ? "1 row is an exact copy of an earlier row" : `${exactExtra} rows are exact copies of an earlier row`,
       method: "Rows whose cells are identical, character for character" + (ctx.splitColumn !== null ? ", ignoring the split column." : "."),
-      value: `${exactExtra} extra copies (${pct(exactExtra / n)} of rows)`,
+      value: `${counted(exactExtra, "extra copy", "extra copies")} (${pct(exactExtra / n)} of rows)`,
       evidence: exactPairs.map(([a, b]) => `row ${b} repeats row ${a}`),
     });
   }
@@ -88,12 +88,12 @@ export function duplicateChecks(ctx: Context): Finding[] {
       check: "near-duplicates",
       section: "contamination",
       severity: "warning",
-      title: `${nearExtra} rows nearly repeat an earlier row`,
+      title: `${counted(nearExtra, "row")} nearly ${nearExtra === 1 ? "repeats" : "repeat"} an earlier row`,
       method:
         `Rows that match after lower-casing and trimming text, collapsing spaces and rounding numbers to ${THRESHOLDS.nearDuplicateSignificantFigures} significant figures` +
         (ignored.length ? `, ignoring identifier-like columns (${ignored.join(", ")})` : "") +
         `. Exact copies are not counted again. This is a heuristic: two different records can match by chance when the file has few columns.`,
-      value: `${nearExtra} rows (${pct(nearExtra / n)} of rows)`,
+      value: `${counted(nearExtra, "row")} (${pct(nearExtra / n)} of rows)`,
       evidence: nearPairs.map(([a, b]) => `row ${b} nearly repeats row ${a}`),
     });
   }
@@ -123,9 +123,9 @@ export function duplicateChecks(ctx: Context): Finding[] {
         check: "conflicting-labels",
         section: "contamination",
         severity: "problem",
-        title: `${conflictRows} rows repeat another row with a different target`,
+        title: `${counted(conflictRows, "row")} ${conflictRows === 1 ? "repeats" : "repeat"} another row with a different target`,
         method: `Rows identical in every column except the target "${t.name}", where the target value differs from the first such row.`,
-        value: `${conflictRows} rows`,
+        value: counted(conflictRows, "row"),
         evidence: examples,
       });
     }
@@ -168,7 +168,7 @@ export function duplicateChecks(ctx: Context): Finding[] {
       severity: leaked > 0 ? "problem" : "warning",
       title:
         leaked > 0
-          ? `${leaked} test rows have a copy or near copy in the training rows`
+          ? `${counted(leaked, "test row")} ${leaked === 1 ? "has" : "have"} a copy or near copy in the training rows`
           : `No test row has a copy in the training rows of this split, but about ${fmt(expected, 1)} would in a typical random split`,
       method:
         `Splits the rows with ${ctx.split.description}, then counts test rows whose exact cells, or near-duplicate key (text normalised, numbers rounded, identifier-like columns ignored), also occur among training rows.` +
