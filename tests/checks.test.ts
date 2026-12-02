@@ -89,6 +89,11 @@ describe("label leakage", () => {
     expect(of(r, "single-feature-leakage")).toEqual([]);
   });
 
+  it("does not call a near-constant column a rewording of an imbalanced target", () => {
+    const r = check(csvOf(["note", "x", "label"], 3000, (i, rnd) => [rnd() < 0.998 ? "common" : "rare", i % 5, rnd() < 0.998 ? "ok" : "bad"]), "label");
+    expect(of(r, "target-rewording")).toEqual([]);
+  });
+
   it("bins a numeric target with many values and still finds a copy", () => {
     const r = check(csvOf(["copy", "noise", "price"], 500, (_i, rnd) => { const p = Math.round(rnd() * 1000); return [p * 2, Math.floor(rnd() * 5), p]; }), "price");
     expect(r.targetBinned).toBe(true);

@@ -42,7 +42,7 @@ The checks use one seeded random 80/20 split by row (seed 42), or the file's own
 |---|---|---|
 | Label leakage | Single-feature leakage | A lookup model that sees one column only, learned on training rows and scored on held-out rows, against always guessing the majority class. Flagged at held-out accuracy 0.95 or more and normalised gain 0.8 or more. Every column's score is shown. |
 | Label leakage | Logistic leakage probe | For a two-class target only: a logistic regression on one column, scored by 5-fold stratified cross-validated AUC. Flagged at out-of-fold AUC 0.98. Shown as "Probe AUC" for every column. |
-| Label leakage | Rewording of the target | Agreement of the best one-to-one pairing of a column's values with the target's values (greedy). Flagged at 0.99. |
+| Label leakage | Rewording of the target | Agreement of the best one-to-one pairing of a column's values with the target's values (greedy). Flagged at 0.99 when the normalised gain over the most common target value alone is at least 0.8. |
 | Label leakage | Identifier-like columns | Distinct values over non-missing values for text and integer columns (0.95), or an id-like name (0.5). |
 | Contamination | Exact duplicates, near duplicates | Identical rows; rows identical after normalising text and rounding numbers to 3 significant figures, ignoring identifier columns. |
 | Contamination | Conflicting labels | Rows identical except for the target, with a different target. |

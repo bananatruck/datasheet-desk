@@ -97,7 +97,7 @@ export function normalisedGain(accuracy: number, baseline: number): number {
  * Agreement of the best one-to-one pairing between a column's values and the target's classes (greedy, by count).
  * Returns null when the column has more values than the target has classes.
  */
-export function rewordingAgreement(ctx: Context, p: ColumnProfile): { agreement: number; pairs: [string, string][] } | null {
+export function rewordingAgreement(ctx: Context, p: ColumnProfile): { agreement: number; baseline: number; pairs: [string, string][] } | null {
   const t = ctx.target!;
   const C = t.labels.length;
   const col = ctx.table.columns[p.index]!;
@@ -137,7 +137,11 @@ export function rewordingAgreement(ctx: Context, p: ColumnProfile): { agreement:
     matched += count;
     pairs.push([names[v]!, t.labels[y]!]);
   }
-  return { agreement: total ? matched / total : 0, pairs };
+  // What a column with one value would get for free: the share of the most common target value.
+  const classCounts = new Array<number>(C).fill(0);
+  for (const c of cells) classCounts[c % C]!++;
+  const baseline = total ? Math.max(...classCounts) / total : 0;
+  return { agreement: total ? matched / total : 0, baseline, pairs };
 }
 
 const LEAK_METHOD =
@@ -168,7 +172,8 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
   for (const p of ctx.profiles) {
     if (p.index === t.index || p.index === ctx.splitColumn) continue;
     const reword = t.binned ? null : rewordingAgreement(ctx, p);
-    const isReword = reword !== null && reword.agreement >= THRESHOLDS.rewordMinAgreement;
+    const rewordGain = reword ? normalisedGain(reword.agreement, reword.baseline) : 0;
+    const isReword = reword !== null && reword.agreement >= THRESHOLDS.rewordMinAgreement && rewordGain >= THRESHOLDS.leakageMinGain;
     if (isReword) {
       findings.push({
         check: "target-rewording",
@@ -178,8 +183,8 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         title: `"${p.name}" looks like a rewording of the target "${t.name}"`,
         method:
           `Pairs each value of the column with one target value (greedy one-to-one matching by count) and measures how many rows agree with the pairing. ` +
-          `Flagged at ${THRESHOLDS.rewordMinAgreement} or more.`,
-        value: `agreement ${fmt(reword.agreement, 4)} (${pct(reword.agreement)} of rows with a target)`,
+          `Flagged at ${THRESHOLDS.rewordMinAgreement} or more, when the normalised gain over the share of the most common target value (what a one-value column gets for free) is at least ${THRESHOLDS.leakageMinGain}.`,
+        value: `agreement ${fmt(reword.agreement, 4)} (${pct(reword.agreement)} of rows with a target) vs ${fmt(reword.baseline, 4)} for the most common target value alone (normalised gain ${fmt(rewordGain)})`,
         evidence: reword.pairs.slice(0, THRESHOLDS.maxEvidence).map(([v, y]) => `"${v}" pairs with target "${y}"`),
       });
     }
