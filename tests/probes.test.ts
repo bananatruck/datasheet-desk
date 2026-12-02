@@ -191,3 +191,18 @@ describe("the models' method text", () => {
     expect(none.evidence.some((e) => e.startsWith('"y" alone'))).toBe(true);
   });
 });
+
+describe("a number too large for a double", () => {
+  it("is treated as a missing cell by the models instead of erasing the column's signal", () => {
+    // "1e400" reads as a number but overflows to Infinity; one such cell used to turn every fold's scaling into NaN.
+    const lines = ["x,z,y,split"];
+    for (let i = 0; i < 400; i++) {
+      const test = i % 4 === 0;
+      const x = i === 7 ? "1e400" : (Math.sin(i) + (test ? 2 : 0)).toFixed(3);
+      lines.push(`${x},${Math.cos(i * 3).toFixed(3)},${i % 2},${test ? "test" : "train"}`);
+    }
+    const f = shiftFinding(check(lines.join("\n"), "y"))!;
+    expect(f.severity).toBe("warning");
+    expect(f.evidence[0]).toMatch(/^"x" alone: out-of-fold AUC (0\.9\d|1\.00)$/);
+  });
+});

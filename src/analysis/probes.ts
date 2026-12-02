@@ -35,7 +35,7 @@ export function samplingSentence(used: number, total: number, sampled: boolean):
 }
 
 export const ENCODING =
-  `Every input is standardised with the mean and spread of the training folds: numbers, dates and booleans, with missing cells set to the training mean and flagged by a 0/1 feature, ` +
+  `Every input is standardised with the mean and spread of the training folds: numbers, dates and booleans, with missing cells (and numbers too large to hold, such as 1e400) set to the training mean and flagged by a 0/1 feature, ` +
   `and text with at most ${THRESHOLDS.probeMaxOneHot} distinct values as one-hot 0/1 features (missing is its own value); text with more values is not used.`;
 
 export interface AdversarialResult {

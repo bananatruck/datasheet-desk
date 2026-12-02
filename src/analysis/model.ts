@@ -25,8 +25,8 @@ function varies(x: Float64Array): boolean {
 }
 
 /**
- * Encodes one column for the sampled rows. Numbers, dates and booleans give their value (NaN where a cell is missing
- * or of another type), plus a 0/1 "missing" feature when any cell is missing. Text with at most probeMaxOneHot
+ * Encodes one column for the sampled rows. Numbers, dates and booleans give their value (NaN where a cell is missing,
+ * of another type, or too large to hold as a finite number), plus a 0/1 "missing" feature when any cell is missing. Text with at most probeMaxOneHot
  * distinct values gives one 0/1 feature per value (missing is its own value). Text with more values is not used.
  * Features that do not vary on the sampled rows are dropped, so a constant column gives none.
  */
@@ -42,7 +42,8 @@ export function encodeColumn(p: ColumnProfile, raw: string[], rows: Int32Array):
     let present = 0;
     for (let i = 0; i < m; i++) {
       const r = rows[i]!;
-      if (fitsKind(p.kind, p.kinds[r]!)) {
+      // A value such as 1e400 reads as a number but overflows to Infinity; the model treats it as missing.
+      if (fitsKind(p.kind, p.kinds[r]!) && Number.isFinite(p.nums[r]!)) {
         value[i] = p.nums[r]!;
         present++;
       } else {
