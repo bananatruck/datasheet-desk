@@ -93,7 +93,7 @@ pip install playwright==1.63.0 && python -m playwright install chromium
 npm run build && python e2e/check_app.py --large-mb 50
 ```
 
-It serves `dist/` under `/datasheet-desk/`, runs both samples, saves the datasheet, drops a file onto the page, checks the layout at 390 pixels wide, then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
+It serves `dist/` under `/datasheet-desk/`, runs both samples, saves the datasheet, drops a file onto the page, drops a file whose own split has shifted test rows and checks that adversarial validation names the column, checks the layout at 390 pixels wide (including a 150-letter file name), then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
 Set `CHROMIUM_PATH` to use a Chromium you already have.
 
 ## How it works
