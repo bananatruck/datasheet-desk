@@ -207,6 +207,6 @@ describe("datasheet", () => {
     }
     expect(md).toContain("| a\\|b |");
     expect(md).toContain("Whether the labels are correct.");
-    expect(md).not.toMatch(/—/);
+    expect(md).not.toMatch(/\u2014/);
   });
 });
