@@ -42,12 +42,19 @@ export function parseDate(raw: string): number {
   return NaN;
 }
 
-/** Classifies one cell and returns its numeric value (dates as epoch milliseconds, booleans as 0 or 1, else NaN). */
-export function classify(raw: string): [CellKind, number] {
+// A decimal comma, as written in semicolon-separated files from many European locales: 1,5 or -0,25.
+const DEC_COMMA_RE = /^[+-]?(?:0|[1-9]\d*),\d+$/;
+
+/**
+ * Classifies one cell and returns its numeric value (dates as epoch milliseconds, booleans as 0 or 1, else NaN).
+ * With decimalComma, a value such as 1,5 is the decimal 1.5; it is only set for semicolon-separated files.
+ */
+export function classify(raw: string, decimalComma = false): [CellKind, number] {
   const s = raw.trim();
   if (missingSet.has(s.toLowerCase())) return [MISSING, NaN];
   if (INT_RE.test(s)) return [INTEGER, Number(s)];
   if (DEC_RE.test(s)) return [DECIMAL, Number(s)];
+  if (decimalComma && DEC_COMMA_RE.test(s)) return [DECIMAL, Number(s.replace(",", "."))];
   if (BOOL_RE.test(s)) {
     const l = s.toLowerCase();
     return [BOOLEAN, l === "true" || l === "yes" ? 1 : 0];

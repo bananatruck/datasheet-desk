@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BOOLEAN, DATE, DECIMAL, INTEGER, MISSING, TEXT, classify, isMissing, parseDate } from "../src/analysis/values.ts";
+import { profileColumn } from "../src/analysis/profile.ts";
+import { tableFromText } from "../src/analysis/table.ts";
 
 describe("cell classification", () => {
   it("recognises missing tokens case-insensitively", () => {
@@ -27,6 +29,15 @@ describe("cell classification", () => {
     expect(classify("-0")[0]).toBe(INTEGER);
     expect(classify("0.25")).toEqual([DECIMAL, 0.25]);
     expect(classify("10")).toEqual([INTEGER, 10]);
+  });
+
+  it("reads a comma as the decimal separator in a semicolon-separated file only", () => {
+    const t = tableFromText("price;y\n1,5;0\n-2,25;1\n3;0\n");
+    const p = profileColumn(t, 0);
+    expect(p.kind).toBe("number");
+    expect([...p.nums]).toEqual([1.5, -2.25, 3]);
+    expect(classify("1,5")[0]).toBe(TEXT);
+    expect(profileColumn(tableFromText('price,y\n"1,5",0\n2,1\n'), 0).kindCounts[TEXT]).toBe(1);
   });
 
   it("rejects impossible calendar dates", () => {

@@ -28,9 +28,10 @@ export function profileColumn(table: Table, index: number): ColumnProfile {
   const nums = new Float64Array(n);
   const kindCounts: Record<CellKind, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   const counts = new Map<string, number>();
+  const decimalComma = table.delimiter === ";";
   for (let r = 0; r < n; r++) {
     const raw = col[r]!;
-    const [k, v] = classify(raw);
+    const [k, v] = classify(raw, decimalComma);
     kinds[r] = k;
     nums[r] = v;
     kindCounts[k]++;
