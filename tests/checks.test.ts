@@ -287,6 +287,7 @@ describe("datasheet", () => {
     }
     expect(md).toContain("| a\\|b |");
     expect(md).toContain("Whether the labels are correct.");
+    expect(md).toContain("A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class");
     expect(md).toContain("| Column | Held-out accuracy | Majority baseline | Normalised gain | Probe AUC (5-fold) | Flagged |");
     expect(md).toMatch(/^\| a\\\|b \| [01]\.\d{3} \| [01]\.\d{3} \| -?\d\.\d{3} \| \d\.\d\d \| (yes|no) \|$/m);
     expect(md).toMatch(/- Models: the leakage probes and adversarial validation are logistic regressions trained in the browser, scored by 5-fold stratified cross-validation \(seed 42\) on at most 5000 rows/);

@@ -81,7 +81,7 @@ export function toMarkdown(r: Report): string {
   if (r.leakageScores.length) {
     L.push("### Single-column scores", "");
     L.push("Held-out accuracy of a lookup model that sees one column only, highest normalised gain first.");
-    L.push("A gain of 0 means the column alone never changes the majority guess; it does not mean the column is useless to a full model.");
+    L.push("A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class (it is also 0 when that guess is already always right); it does not mean the column is useless to a full model.");
     L.push("Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).", "");
     L.push(`| ${SCORE_HEADERS.join(" | ")} |`, `|${SCORE_HEADERS.map(() => "---").join("|")}|`);
     for (const s of r.leakageScores) L.push(`| ${scoreCells(s).map(cell).join(" | ")} |`);

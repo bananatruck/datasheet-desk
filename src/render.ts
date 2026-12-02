@@ -81,7 +81,7 @@ function scoresView(r: Report): HTMLElement {
     el(
       "p",
       { class: "small" },
-      "Held-out accuracy of a lookup model that sees one column only, against always guessing the most common class. A gain of 0 means the column alone never changes that guess; it does not mean the column is useless to a full model. Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).",
+      "Held-out accuracy of a lookup model that sees one column only, against always guessing the most common class. A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class (it is also 0 when that guess is already always right); it does not mean the column is useless to a full model. Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).",
     ),
     el(
       "div",
