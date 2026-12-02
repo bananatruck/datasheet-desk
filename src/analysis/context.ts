@@ -7,14 +7,14 @@ import type { SplitInfo, TargetInfo } from "./types.ts";
 
 const TARGET_NAMES = ["label", "target", "class", "y", "outcome"];
 
-/** Guesses the target: a column with a target-like name, else the last column. */
-export function guessTarget(header: string[]): number | null {
-  if (header.length === 0) return null;
+/** Guesses the target: a column with a target-like name, else the last column that is not the split column. */
+export function guessTarget(header: string[], splitColumn: number | null = null): number | null {
   for (const want of TARGET_NAMES) {
     const i = header.findIndex((h) => h.trim().toLowerCase() === want);
     if (i >= 0) return i;
   }
-  return header.length - 1;
+  for (let i = header.length - 1; i >= 0; i--) if (i !== splitColumn) return i;
+  return null;
 }
 
 const SPLIT_NAMES = ["split", "set", "fold", "partition", "subset"];

@@ -45,3 +45,12 @@ describe("target selection", () => {
     expect(posts.at(-1)).toMatchObject({ id: 2, type: "report", target: null });
   });
 });
+
+describe("target guess", () => {
+  it("does not guess the split column when it is the last column", async () => {
+    const posts: FromWorker[] = [];
+    const rows = Array.from({ length: 30 }, (_, i) => `${i},${i % 3},${i < 24 ? "train" : "test"}`);
+    await createSession((m) => posts.push(m))({ id: 1, type: "load", file: new Blob([["x,z,split", ...rows].join("\n")]), name: "s.csv", today });
+    expect(posts.at(-1)).toMatchObject({ type: "report", target: 1 });
+  });
+});

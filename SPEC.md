@@ -13,7 +13,7 @@ A student or engineer who is about to train a model on a CSV file they did not b
 1. Open the page. Nothing is uploaded anywhere: the file is read by a web worker in the same tab.
 2. Drop a CSV file on the drop zone, choose one with the file button, or press one of the two sample buttons.
 3. The page shows parsing progress. Parsing runs in a web worker, so the page stays responsive on large files.
-4. The app guesses the target column (a column named like `label`, `target`, `class`, `y` or `outcome`, else the last column) and runs every check. The user can pick another target from a list, and the checks run again.
+4. The app guesses the target column (a column named like `label`, `target`, `class`, `y` or `outcome`, else the last column that is not a split column) and runs every check. The user can pick another target from a list, and the checks run again.
 5. Findings appear grouped by section: label leakage, train and test contamination, and the basics. Each finding has a severity word (problem, warning or note), the method used, the measured value, and evidence such as row numbers or example values.
 6. A datasheet (what the file contains, how it was checked, what was found, what was not checked) is shown and can be saved as a `.md` file or copied.
 

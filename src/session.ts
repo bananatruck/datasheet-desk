@@ -1,5 +1,5 @@
 // The worker's state and message handling, kept apart from the worker global so it can be tested.
-import { guessTarget } from "./analysis/context.ts";
+import { findSplitColumn, guessTarget } from "./analysis/context.ts";
 import type { ColumnProfile } from "./analysis/profile.ts";
 import { analyse, profileTable } from "./analysis/report.ts";
 import type { Table } from "./analysis/table.ts";
@@ -41,7 +41,7 @@ export function createSession(post: (m: FromWorker) => void): (msg: ToWorker) =>
         if (read.header.length === 0) throw new Error("The file is empty.");
         table = read;
         post({ id: msg.id, type: "progress", stage: "checking", bytes: total, total });
-        run(msg.id, guessTarget(table.header), msg.today);
+        run(msg.id, guessTarget(table.header, findSplitColumn(table)), msg.today);
       } else if (msg.type === "analyse") {
         if (!table) throw new Error("No file is loaded.");
         run(msg.id, msg.target, msg.today);
