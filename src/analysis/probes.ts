@@ -1,4 +1,5 @@
 // Small models trained in the worker as diagnostic instruments. Every score is out of fold.
+import { rejectedSplitColumn } from "./context.ts";
 import { sampleRows, stratifiedFolds } from "./folds.ts";
 import { crossValidatedAuc, encodeColumn, type SkipReason } from "./model.ts";
 import { THRESHOLDS } from "./thresholds.ts";
@@ -50,6 +51,15 @@ export interface AdversarialResult {
  */
 export function adversarialValidation(ctx: Context): AdversarialResult {
   if (ctx.split.fromColumn === null) {
+    const rejected = rejectedSplitColumn(ctx.table);
+    if (rejected) {
+      const shown = rejected.others.map((v) => (v === "" ? '"" (empty)' : `"${v}"`));
+      const list = shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+      return {
+        finding: null,
+        skipped: `Adversarial validation of the train and test split: column "${rejected.name}" was not used as the split, because besides train and test values it holds ${list}; the checks used their own random split, whose two sides look alike by construction.`,
+      };
+    }
     return { finding: null, skipped: "Adversarial validation of the train and test split: the file has no split column, and the checks' own split is random, so its two sides look alike by construction." };
   }
   const n = ctx.table.rowCount;

@@ -33,6 +33,21 @@ export function findSplitColumn(table: Table): number | null {
   return null;
 }
 
+/**
+ * A column with a split-like name and both train and test values that findSplitColumn still rejected, because some
+ * cells hold other values; returns its name and up to three of those values in order of appearance, else null.
+ */
+export function rejectedSplitColumn(table: Table): { name: string; others: string[] } | null {
+  if (findSplitColumn(table) !== null) return null;
+  for (let c = 0; c < table.header.length; c++) {
+    if (!SPLIT_NAMES.includes(table.header[c]!.trim().toLowerCase())) continue;
+    const values = [...new Set(table.columns[c]!.map((v) => v.trim()))];
+    if (!values.some((v) => TRAIN_VALUES.test(v)) || !values.some((v) => TEST_VALUES.test(v))) continue;
+    return { name: table.header[c]!, others: values.filter((v) => !TRAIN_VALUES.test(v) && !TEST_VALUES.test(v)).slice(0, 3) };
+  }
+  return null;
+}
+
 export function makeSplit(table: Table, splitColumn: number | null): SplitInfo {
   const n = table.rowCount;
   const isTest = new Uint8Array(n);

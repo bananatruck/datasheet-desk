@@ -37,7 +37,7 @@ Nothing is uploaded; the site is static files on GitHub Pages and makes no reque
 ## What it checks
 
 All thresholds live in `src/analysis/thresholds.ts` and are printed in every datasheet.
-The checks use one seeded random 80/20 split by row (seed 42), or the file's own split when it has a column named `split`, `set`, `fold`, `partition` or `subset` holding train and test values.
+The checks use one seeded random 80/20 split by row (seed 42), or the file's own split when it has a column named `split`, `set`, `fold`, `partition` or `subset` holding only train and test values. A column with such a name and other values as well, empty cells included, is not used, and the "Not checked" list names it and the values that stopped it.
 
 | Section | Check | Method, in short |
 |---|---|---|

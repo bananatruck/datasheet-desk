@@ -206,3 +206,16 @@ describe("a number too large for a double", () => {
     expect(f.evidence[0]).toMatch(/^"x" alone: out-of-fold AUC (0\.9\d|1\.00)$/);
   });
 });
+
+describe("a column named like a split that is not used as one", () => {
+  it("is named in the not-checked list with the values that stopped it, instead of saying the file has no split column", () => {
+    const lines = ["x,y,split"];
+    for (let i = 0; i < 100; i++) lines.push(`${i},${i % 2},${i === 50 ? "" : i % 4 === 0 ? "test" : "train"}`);
+    lines.push("7,1,unlabelled");
+    const r = check(lines.join("\n"), "y");
+    expect(shiftFinding(r)).toBeUndefined();
+    expect(r.notChecked).toContain(
+      'Adversarial validation of the train and test split: column "split" was not used as the split, because besides train and test values it holds "" (empty) and "unlabelled"; the checks used their own random split, whose two sides look alike by construction.',
+    );
+  });
+});
