@@ -219,6 +219,17 @@ describe("datasheet", () => {
     expect(md).toMatch(/- Models: the leakage probes and adversarial validation are logistic regressions trained in the browser, scored by 5-fold stratified cross-validation \(seed 42\) on at most 5000 rows/);
     expect(md).not.toMatch(/\u2014/);
   });
+
+  it("keeps column names and values from the file inert in prose and tables", () => {
+    const header = '"note\n## Injected","<img src=x onerror=alert(1)>","`code` *b* [l](u)",y';
+    const rows = Array.from({ length: 30 }, (_, i) => `${i === 3 ? "NA" : i},<b>${i % 2}</b>,${i},${i % 2}`);
+    const md = toMarkdown(check([header, ...rows].join("\n"), "y"));
+    expect(md).not.toMatch(/^## Injected/m);
+    expect(md).not.toMatch(/(^|[^\\])<(img|b)/);
+    expect(md).toContain("\\<img src=x onerror=alert(1)\\>");
+    expect(md).toContain("\\`code\\` \\*b\\* \\[l](u)");
+    expect(md).toMatch(/"note ## Injected" is missing in/);
+  });
 });
 
 describe("scale", () => {
