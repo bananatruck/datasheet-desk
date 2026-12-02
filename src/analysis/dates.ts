@@ -64,9 +64,13 @@ export function dateChecks(ctx: Context): Finding[] {
       section: "basics",
       severity: drift ? "warning" : "note",
       column: p.name,
-      title: drift
-        ? `"${p.name}": the target changes over time, so a random split lets the model see the future`
-        : `"${p.name}" is a date column; a random split mixes past and future rows`,
+      // The title names the split the checks used: a random one, or the file's own.
+      title:
+        ctx.split.fromColumn === null
+          ? drift
+            ? `"${p.name}": the target changes over time, so a random split lets the model see the future`
+            : `"${p.name}" is a date column; a random split mixes past and future rows`
+          : `"${p.name}"${drift ? ": the target changes over time;" : " is a date column;"} ${pct(share)} of dated test rows in the file's split come before the latest training row`,
       method:
         `Rows with a date and a target are sorted by date. Measured: the total variation distance between the target distribution in the earliest and the latest quarter of those rows (rows sharing a boundary date are kept together), ` +
         `and the share of test rows dated before the latest training row. A warning when the distance is ${THRESHOLDS.dateDriftMinDistance} or more. ` +

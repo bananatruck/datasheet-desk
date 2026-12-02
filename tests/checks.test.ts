@@ -265,6 +265,13 @@ describe("basics", () => {
     expect(f!.evidence[0]).toMatch(/^earliest quarter \(2024-01-01 to 2024-01-01, 50 rows\)/);
   });
 
+  it("words the date finding for the file's own split rather than a random one", () => {
+    const r = check(csvOf(["d", "y", "split"], 200, (i) => [`2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`, i < 100 ? 0 : 1, i % 5 === 0 ? "test" : "train"]), "y");
+    const [f] = of(r, "date-random-split");
+    expect(f!.title).toBe('"d": the target changes over time; 90.0% of dated test rows in the file\'s split come before the latest training row');
+    expect(f!.title).not.toMatch(/random/);
+  });
+
   it("counts rows with the wrong number of fields", () => {
     const r = check("a,b,y\n1,2,0\n1,0\n1,2,3,4\n", "y");
     expect(of(r, "ragged-rows")[0]!.evidence).toEqual(["row 2 has 2 fields", "row 3 has 4 fields"]);
