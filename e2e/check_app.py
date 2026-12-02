@@ -92,6 +92,14 @@ def main():
             c = counts(page)
             check("0 problems" in c and "0 warnings" in c, f"clean sample has no problems or warnings ({c})")
 
+            page.evaluate(
+                """async () => { const text = await (await fetch('samples/churn-leaky.csv')).text();
+                const dt = new DataTransfer(); dt.items.add(new File([text], 'dropped.csv', { type: 'text/csv' }));
+                document.querySelector('footer').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
+            )
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked dropped.csv')")
+            check("4 problems" in counts(page), "a file dropped outside the drop zone is checked")
+
             page.set_viewport_size({"width": 390, "height": 844})
             overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             check(overflow <= 0, f"no horizontal scroll at 390 px (overflow {overflow})")
