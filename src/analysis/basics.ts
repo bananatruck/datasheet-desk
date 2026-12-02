@@ -82,6 +82,21 @@ export function basicChecks(ctx: Context): Finding[] {
     });
   }
 
+  const rep = ctx.table.replaced;
+  if (rep.chars > 0) {
+    findings.push({
+      check: "text-encoding",
+      section: "basics",
+      severity: "warning",
+      title: `${rep.rows} rows hold characters that could not be read as UTF-8`,
+      method:
+        "The file is read as UTF-8. Bytes that are not valid UTF-8 (for example a file saved as Latin-1 or Windows-1252) become the replacement character U+FFFD; this counts them in data rows. " +
+        "Values with replaced characters no longer match their originals, so re-save the file as UTF-8 and check it again.",
+      value: `${rep.chars} replacement characters in ${rep.rows} rows`,
+      evidence: rep.examples.map((r) => `row ${r}`),
+    });
+  }
+
   for (const p of ctx.profiles) {
     // Missing values.
     if (p.missing > 0) {
@@ -140,14 +155,17 @@ export function basicChecks(ctx: Context): Finding[] {
           title: `"${p.name}" is a ${p.kind} column with ${other} cells of another type`,
           method:
             `Each cell is classed as integer, decimal, boolean, date or text; the column's type is the most common class among non-missing cells. ` +
-            `Flagged when other classes make up more than 0% and less than ${pct(THRESHOLDS.mixedTypeMaxShare)}. Values such as "$45.10" or "1,234" count as text.`,
+            `Flagged when other classes make up more than 0% and less than ${pct(THRESHOLDS.mixedTypeMaxShare)}. ` +
+            (ctx.table.delimiter === ";"
+              ? `Values such as "$45.10" or "1.234,5" count as text; in this semicolon-separated file "1,5" is the decimal 1.5.`
+              : `Values such as "$45.10" or "1,234" count as text.`),
           value: `${other} of ${p.nonMissing} non-missing cells (${pct(share)}): ${kinds.join(", ")}`,
           evidence: sampleValues(ctx, p, (r) => p.kinds[r] !== MISSING && !fitsKind(p.kind, p.kinds[r]!), true),
         });
       }
     }
 
-    // Impossible values.
+    // Impossible values: every rule whose word appears in the column name is applied.
     if (p.kind === "number") {
       const words = nameTokens(p.name);
       for (const rule of RULES) {
@@ -167,7 +185,6 @@ export function basicChecks(ctx: Context): Finding[] {
             evidence: sampleValues(ctx, p, bad, true),
           });
         }
-        break;
       }
     }
     if (p.kind === "date") {
@@ -200,18 +217,23 @@ export function basicChecks(ctx: Context): Finding[] {
     let min = 0;
     for (let c = 1; c < counts.length; c++) if (counts[c]! < counts[min]!) min = c;
     const share = counts[min]! / Math.max(1, total);
+    // Compared with a balanced target's share 1/k, so a balanced target with many classes is not called imbalanced.
+    const k = counts.length;
+    const ratio = share * k;
+    const imbalanced = ratio < THRESHOLDS.imbalanceMinRatio;
     const dist = counts.map((c, i) => `"${t.labels[i]}": ${c} (${pct(c / total)})`);
     findings.push({
       check: "class-imbalance",
       section: "basics",
-      severity: share < THRESHOLDS.imbalanceMinShare ? "warning" : "note",
+      severity: imbalanced ? "warning" : "note",
       column: t.name,
-      title:
-        share < THRESHOLDS.imbalanceMinShare
-          ? `The target is imbalanced: "${t.labels[min]}" is ${pct(share)} of rows`
-          : `Target classes: the smallest, "${t.labels[min]}", is ${pct(share)} of rows`,
-      method: `Share of the least common target value among rows with a target. A warning below ${pct(THRESHOLDS.imbalanceMinShare)}; accuracy alone is misleading there.`,
-      value: `smallest class share ${fmt(share)}`,
+      title: imbalanced
+        ? `The target is imbalanced: "${t.labels[min]}" is ${pct(share)} of rows`
+        : `Target classes: the smallest, "${t.labels[min]}", is ${pct(share)} of rows`,
+      method:
+        `Share of the least common target value among rows with a target, divided by the share each of the ${k} values would have in a balanced target (1/${k}). ` +
+        `A warning below ${THRESHOLDS.imbalanceMinRatio} of the balanced share (below ${pct(THRESHOLDS.imbalanceMinRatio / k)} here); accuracy alone is misleading there.`,
+      value: `smallest class share ${fmt(share)}, ${ratio.toFixed(2)} of the balanced share 1/${k}`,
       evidence: dist.slice(0, 10),
     });
   }

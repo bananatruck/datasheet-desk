@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nameTokens } from "../src/analysis/basics.ts";
-import { findSplitColumn, guessTarget, isIdName } from "../src/analysis/context.ts";
+import { findSplitColumn, guessTarget, isIdName, makeSplit } from "../src/analysis/context.ts";
 import { toMarkdown } from "../src/analysis/datasheet.ts";
 import { totalVariation } from "../src/analysis/dates.ts";
 import { normalisedGain } from "../src/analysis/leakage.ts";
@@ -57,6 +57,11 @@ describe("helpers", () => {
     expect(isIdName("customerId")).toBe(true);
     expect(isIdName("idea")).toBe(false);
     expect(isIdName("valid")).toBe(false);
+    expect(isIdName("VALID")).toBe(false);
+    expect(isIdName("PAID")).toBe(false);
+    expect(isIdName("customerID")).toBe(true);
+    expect(isIdName("User_ID")).toBe(true);
+    expect(isIdName("UUID")).toBe(true);
   });
 
   it("guesses the target by name, else the last column", () => {
@@ -89,6 +94,18 @@ describe("label leakage", () => {
     expect(of(r, "single-feature-leakage")).toEqual([]);
   });
 
+  it("does not call a near-constant column a rewording of an imbalanced target", () => {
+    const r = check(csvOf(["note", "x", "label"], 3000, (i, rnd) => [rnd() < 0.998 ? "common" : "rare", i % 5, rnd() < 0.998 ? "ok" : "bad"]), "label");
+    expect(of(r, "target-rewording")).toEqual([]);
+  });
+
+  it("keeps target values such as None and NA as classes; only empty target cells are missing", () => {
+    const r = check(csvOf(["x", "severity"], 40, (i) => [i, ["None", "Mild", "Severe", "None"][i % 4]!]), "severity");
+    expect(r.targetClasses).toEqual([{ label: "None", count: 20 }, { label: "Mild", count: 10 }, { label: "Severe", count: 10 }]);
+    const r2 = check("x,region\n1,NA\n2,EU\n3,\n", "region");
+    expect(r2.targetClasses).toEqual([{ label: "NA", count: 1 }, { label: "EU", count: 1 }]);
+  });
+
   it("bins a numeric target with many values and still finds a copy", () => {
     const r = check(csvOf(["copy", "noise", "price"], 500, (_i, rnd) => { const p = Math.round(rnd() * 1000); return [p * 2, Math.floor(rnd() * 5), p]; }), "price");
     expect(r.targetBinned).toBe(true);
@@ -110,6 +127,14 @@ describe("label leakage", () => {
   it("handles a header with no rows and a file with one row", () => {
     expect(check("a,b\n", "b").findings).toEqual([]);
     expect(check("a,b\n1,2\n", "b").rows).toBe(1);
+  });
+
+  it("says leakage was not checked when no held-out row has a target", () => {
+    const rows = Array.from({ length: 22 }, (_, i) => (i < 20 ? `${i},${i % 2},train` : `${i},,test`));
+    const r = check(["x,y,split", ...rows].join("\n"), "y");
+    expect(r.leakageScores).toEqual([]);
+    expect(r.checksRun).not.toContain("single-feature leakage");
+    expect(r.notChecked).toContain('Label leakage and rewording: no test row of the split has a value in "y" (or no training row does), so there is nothing to score held out.');
   });
 
   it("says what it skipped when there is no target", () => {
@@ -136,6 +161,29 @@ describe("contamination", () => {
     expect(f!.value).toBe("1 exact and 0 near copies among 2 test rows (50.0%)");
     expect(f!.method).toMatch(/column "split"/);
     expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra/);
+  });
+
+  it("does not treat rows as copies when a cell holds the character used to join cells", () => {
+    const csv = ["a,b,y", "p\u001fq,r,0", "p,q\u001fr,0"].join("\n");
+    const r = check(csv, "y");
+    expect(of(r, "exact-duplicates")).toEqual([]);
+    expect(of(r, "near-duplicates")).toEqual([]);
+  });
+
+  it("does not raise a problem titled with zero copies when only the expected count is high", () => {
+    // Find rows that the seeded split puts in training, and duplicate one of them onto another training row.
+    const base = csvOf(["a", "b"], 60, (i) => [i, i * 3]).split("\n");
+    const t = tableFromText(base.join("\n"));
+    const r0 = analyse(t, 1, { fileName: "t.csv", today });
+    expect(r0.findings.filter((f) => f.check === "split-contamination")).toEqual([]);
+    const split = makeSplit(t, null);
+    const train = [...split.isTest.keys()].filter((r) => !split.isTest[r]);
+    const lines = [...base];
+    lines[train[1]! + 1] = lines[train[0]! + 1]!;
+    lines[train[2]! + 1] = lines[train[0]! + 1]!;
+    const [f] = of(check(lines.join("\n"), "b"), "split-contamination");
+    expect(f!.severity).toBe("warning");
+    expect(f!.title).toMatch(/^No test row has a copy in the training rows of this split, but about 0\.6 would in a typical random split$/);
   });
 
   it("reports nothing for a file without duplicates", () => {
@@ -168,9 +216,21 @@ describe("basics", () => {
     expect(f!.evidence).toEqual(['"1,234" (row 4)', '"$5" (row 10)']);
   });
 
+  it("states the decimal comma rule in a semicolon-separated file's mixed-type method", () => {
+    const csv = "price;y\n" + Array.from({ length: 30 }, (_, i) => `${i === 2 ? "$5" : `${i},5`};${i % 2}`).join("\n");
+    const [f] = of(check(csv, "y"), "mixed-types");
+    expect(f!.method).toMatch(/in this semicolon-separated file "1,5" is the decimal 1\.5\.$/);
+    expect(f!.evidence).toEqual(['"$5" (row 3)']);
+  });
+
   it("applies name rules for impossible values", () => {
     const r = check(csvOf(["age", "pct_done", "lat", "y"], 30, (i) => [i === 2 ? 140 : 30, i === 5 ? 101 : 50, i === 7 ? -91 : 10, i % 2]), "y");
     expect(of(r, "impossible-values").map((f) => `${f.column}:${f.value}`)).toEqual(["age:1 rows", "pct_done:1 rows", "lat:1 rows"]);
+  });
+
+  it("applies every rule whose word is in the column name", () => {
+    const r = check(csvOf(["amount_pct", "y"], 30, (i) => [i === 4 ? 140 : 20, i % 2]), "y");
+    expect(of(r, "impossible-values").map((f) => f.method)).toEqual([expect.stringMatching(/a percentage outside 0 to 100/)]);
   });
 
   it("flags dates after the day of the check and placeholder dates", () => {
@@ -185,11 +245,38 @@ describe("basics", () => {
     expect(f!.title).toMatch(/"rare" is 5\.0% of rows/);
   });
 
+  it("does not call a balanced target with many classes imbalanced", () => {
+    const r = check(csvOf(["x", "y"], 240, (i) => [i % 7, `c${i % 12}`]), "y");
+    const [f] = of(r, "class-imbalance");
+    expect(f!.severity).toBe("note");
+    expect(f!.value).toBe("smallest class share 0.083, 1.00 of the balanced share 1/12");
+  });
+
   it("warns when the target drifts with a date column", () => {
     const r = check(csvOf(["d", "y"], 200, (i) => [`2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`, i < 100 ? 0 : 1]), "y");
     const [f] = of(r, "date-random-split");
     expect(f!.severity).toBe("warning");
     expect(f!.value).toMatch(/^distance 1\.000/);
+  });
+
+  it("does not read drift into the order of rows that share one date", () => {
+    const r = check(csvOf(["d", "y"], 200, (i) => ["2024-01-01", i < 100 ? 0 : 1]), "y");
+    expect(of(r, "date-random-split")).toEqual([]);
+  });
+
+  it("keeps rows that share a boundary date in the same group", () => {
+    // 50 rows a day for four days; the label flips on the third day, so the earliest and latest groups differ fully.
+    const r = check(csvOf(["d", "y"], 200, (i) => [`2024-01-0${1 + Math.floor(i / 50)}`, i < 100 ? 0 : 1]), "y");
+    const [f] = of(r, "date-random-split");
+    expect(f!.value).toMatch(/^distance 1\.000/);
+    expect(f!.evidence[0]).toMatch(/^earliest quarter \(2024-01-01 to 2024-01-01, 50 rows\)/);
+  });
+
+  it("words the date finding for the file's own split rather than a random one", () => {
+    const r = check(csvOf(["d", "y", "split"], 200, (i) => [`2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`, i < 100 ? 0 : 1, i % 5 === 0 ? "test" : "train"]), "y");
+    const [f] = of(r, "date-random-split");
+    expect(f!.title).toBe('"d": the target changes over time; 90.0% of dated test rows in the file\'s split come before the latest training row');
+    expect(f!.title).not.toMatch(/random/);
   });
 
   it("counts rows with the wrong number of fields", () => {
@@ -207,6 +294,33 @@ describe("datasheet", () => {
     }
     expect(md).toContain("| a\\|b |");
     expect(md).toContain("Whether the labels are correct.");
+    expect(md).toContain("A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class");
+    expect(md).toContain("| Column | Held-out accuracy | Majority baseline | Normalised gain | Probe AUC (5-fold) | Flagged |");
+    expect(md).toMatch(/^\| a\\\|b \| [01]\.\d{3} \| [01]\.\d{3} \| -?\d\.\d{3} \| \d\.\d\d \| (yes|no) \|$/m);
+    expect(md).toMatch(/- Models: the leakage probes and adversarial validation are logistic regressions trained in the browser, scored by 5-fold stratified cross-validation \(seed 42\) on at most 5000 rows/);
     expect(md).not.toMatch(/\u2014/);
+  });
+
+  it("keeps column names and values from the file inert in prose and tables", () => {
+    const header = '"note\n## Injected","<img src=x onerror=alert(1)>","`code` *b* [l](u)",y';
+    const rows = Array.from({ length: 30 }, (_, i) => `${i === 3 ? "NA" : i},<b>${i % 2}</b>,${i},${i % 2}`);
+    const md = toMarkdown(check([header, ...rows].join("\n"), "y"));
+    expect(md).not.toMatch(/^## Injected/m);
+    expect(md).not.toMatch(/(^|[^\\])<(img|b)/);
+    expect(md).toContain("\\<img src=x onerror=alert(1)\\>");
+    expect(md).toContain("\\`code\\` \\*b\\* \\[l](u)");
+    expect(md).toMatch(/"note ## Injected" is missing in/);
+  });
+});
+
+describe("scale", () => {
+  it("counts the classes of a target with tens of thousands of distinct values in one pass", () => {
+    const csv = "x,code\n" + Array.from({ length: 60000 }, (_, i) => `${i % 7},T${i}`).join("\n");
+    const t0 = performance.now();
+    const r = check(csv, "code");
+    expect(r.targetClasses).toHaveLength(60000);
+    expect(r.targetClasses[59999]).toEqual({ label: "T59999", count: 1 });
+    // One pass takes well under a second; a scan of every row per class took minutes.
+    expect(performance.now() - t0).toBeLessThan(5000);
   });
 });

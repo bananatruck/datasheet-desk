@@ -1,20 +1,20 @@
 import { binOf, quantileCuts, seededRandom } from "./stats.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
-import { DECIMAL, INTEGER, MISSING } from "./values.ts";
+import { DECIMAL, INTEGER } from "./values.ts";
 import type { Table } from "./table.ts";
 import type { SplitInfo, TargetInfo } from "./types.ts";
 
 const TARGET_NAMES = ["label", "target", "class", "y", "outcome"];
 
-/** Guesses the target: a column with a target-like name, else the last column. */
-export function guessTarget(header: string[]): number | null {
-  if (header.length === 0) return null;
+/** Guesses the target: a column with a target-like name, else the last column that is not the split column. */
+export function guessTarget(header: string[], splitColumn: number | null = null): number | null {
   for (const want of TARGET_NAMES) {
     const i = header.findIndex((h) => h.trim().toLowerCase() === want);
     if (i >= 0) return i;
   }
-  return header.length - 1;
+  for (let i = header.length - 1; i >= 0; i--) if (i !== splitColumn) return i;
+  return null;
 }
 
 const SPLIT_NAMES = ["split", "set", "fold", "partition", "subset"];
@@ -68,10 +68,14 @@ export function makeSplit(table: Table, splitColumn: number | null): SplitInfo {
   };
 }
 
-const ID_NAME = /(^|[_\s.-])(id|uuid|guid)$|^(id|uuid|guid)([_\s.-]|$)|Id$|ID$/;
+// "id", "uuid" or "guid" as a separate word in any case (user_id, ID, UUID), or "Id"/"ID" ending a camel-case name
+// after a lower-case letter or digit (customerId, userID). Words that merely end in those letters (PAID, VALID) do not count.
+const ID_WORD = /(^|[_\s.-])(id|uuid|guid)$|^(id|uuid|guid)([_\s.-]|$)/i;
+const ID_CAMEL = /[a-z0-9](Id|ID)$/;
 
 export function isIdName(name: string): boolean {
-  return ID_NAME.test(name.trim());
+  const n = name.trim();
+  return ID_WORD.test(n) || ID_CAMEL.test(n);
 }
 
 /** Identifier-like columns: nearly every value distinct (text or integer columns), or an id-like name with many distinct values. */
@@ -111,11 +115,12 @@ export function encodeTarget(table: Table, p: ColumnProfile): TargetInfo {
   const dict = new Map<string, number>();
   const labels: string[] = [];
   for (let r = 0; r < n; r++) {
-    if (p.kinds[r] === MISSING) {
+    // Only an empty cell is a missing target: words such as "None" (no symptoms) or "NA" (North America) are classes.
+    const v = col[r]!.trim();
+    if (v === "") {
       missing++;
       continue;
     }
-    const v = col[r]!.trim();
     let code = dict.get(v);
     if (code === undefined) {
       code = labels.length;

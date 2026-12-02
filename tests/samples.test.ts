@@ -4,7 +4,7 @@ import { guessTarget } from "../src/analysis/context.ts";
 import { analyse } from "../src/analysis/report.ts";
 import { tableFromText } from "../src/analysis/table.ts";
 import type { CheckId, Report } from "../src/analysis/types.ts";
-import { SAMPLE_FILES, generateSample, type SampleKind } from "../src/samples/generate.ts";
+import { SAMPLE_FILES, generateSample, sampleLines, type SampleKind } from "../src/samples/generate.ts";
 
 const today = new Date("2026-12-01T12:00:00Z");
 
@@ -92,4 +92,32 @@ describe("leaky sample: every planted problem is found", () => {
       expect(find(report, "single-feature-leakage", c)).toEqual([]);
     }
   });
+});
+
+describe("sample generator bookkeeping", () => {
+  it("counts every text spend cell it writes, including those in copied rows", () => {
+    const { csv, planted } = generateSample("leaky", 9318);
+    const table = tableFromText(csv);
+    const spend = table.columns[table.header.indexOf("monthly_spend")]!;
+    expect(spend.filter((v) => v.startsWith("$")).length).toBe(planted.textSpendCells);
+  });
+
+  it("never gives a near copy the id of another customer", () => {
+    // Rows of one customer share signup date, age, support calls and tenure; one id must always mean one customer.
+    const ids = new Map<string, string>();
+    let collisions = 0;
+    let first = true;
+    for (const line of sampleLines("leaky", 800020, 11)) {
+      if (first) {
+        first = false;
+        continue;
+      }
+      const c = line.split(",");
+      const who = [c[1], c[2], c[5], c[6]].join(",");
+      const prev = ids.get(c[0]!);
+      if (prev !== undefined && prev !== who) collisions++;
+      ids.set(c[0]!, who);
+    }
+    expect(collisions).toBe(0);
+  }, 60000);
 });

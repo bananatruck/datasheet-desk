@@ -97,18 +97,22 @@ export function* sampleLines(kind: SampleKind, n: number, seed: number, planted?
         y,
       ].join(",");
     yield cells(id, PLANS[planIndex]!, spendText, churned);
+    // A copied row repeats a text spend cell, so it counts as another one.
+    const textSpend = spendText.startsWith("$") ? 1 : 0;
     if (i % 133 === 7) {
       yield cells(id, PLANS[planIndex]!, spendText, churned);
       p.exactCopies++;
+      p.textSpendCells += textSpend;
     }
     if (i % 197 === 11 && !spendText.startsWith("$")) {
-      // Same customer entered again: new id, capitalised plan, spend off by a tenth of a cent.
-      yield cells(`C${String(900000 + i)}`, PLANS[planIndex]!.toUpperCase(), (spend + 0.001).toFixed(3), churned);
+      // Same customer entered again: a new id from its own "D" range, so it never equals another customer's id; capitalised plan, spend off by a tenth of a cent.
+      yield cells(`D${String(100000 + i)}`, PLANS[planIndex]!.toUpperCase(), (spend + 0.001).toFixed(3), churned);
       p.nearCopies++;
     }
     if (i % 661 === 13) {
       yield cells(id, PLANS[planIndex]!, spendText, 1 - churned);
       p.conflictingLabels++;
+      p.textSpendCells += textSpend;
     }
   }
 }

@@ -2,6 +2,7 @@ import { binOf, quantileCuts } from "./stats.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
 import { MISSING } from "./values.ts";
+import { auc2, leakageProbes } from "./probes.ts";
 import { fmt, pct, type Context, type Finding, type LeakageScore } from "./types.ts";
 
 /**
@@ -96,7 +97,7 @@ export function normalisedGain(accuracy: number, baseline: number): number {
  * Agreement of the best one-to-one pairing between a column's values and the target's classes (greedy, by count).
  * Returns null when the column has more values than the target has classes.
  */
-export function rewordingAgreement(ctx: Context, p: ColumnProfile): { agreement: number; pairs: [string, string][] } | null {
+export function rewordingAgreement(ctx: Context, p: ColumnProfile): { agreement: number; baseline: number; pairs: [string, string][] } | null {
   const t = ctx.target!;
   const C = t.labels.length;
   const col = ctx.table.columns[p.index]!;
@@ -136,7 +137,11 @@ export function rewordingAgreement(ctx: Context, p: ColumnProfile): { agreement:
     matched += count;
     pairs.push([names[v]!, t.labels[y]!]);
   }
-  return { agreement: total ? matched / total : 0, pairs };
+  // What a column with one value would get for free: the share of the most common target value.
+  const classCounts = new Array<number>(C).fill(0);
+  for (const c of cells) classCounts[c % C]!++;
+  const baseline = total ? Math.max(...classCounts) / total : 0;
+  return { agreement: total ? matched / total : 0, baseline, pairs };
 }
 
 const LEAK_METHOD =
@@ -144,17 +149,31 @@ const LEAK_METHOD =
   `Numbers and dates with more than ${THRESHOLDS.leakageMaxExactValues} distinct values are cut into ${THRESHOLDS.leakageBins} quantile bins; every other value is its own key, and missing counts as a value. ` +
   `Flagged when held-out accuracy is at least ${THRESHOLDS.leakageMinAccuracy} and the normalised gain over always predicting the majority class is at least ${THRESHOLDS.leakageMinGain}.`;
 
-export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[] } {
+export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[]; probesSkipped: string | null; skipped: string | null } {
   const findings: Finding[] = [];
   const scores: LeakageScore[] = [];
   const t = ctx.target;
-  if (!t || t.labels.length < 2 || t.labels.length > THRESHOLDS.maxTargetClasses || ctx.table.rowCount < THRESHOLDS.minRowsForChecks || ctx.split.testRows === 0) {
-    return { findings, scores };
+  if (!t || t.labels.length < 2 || t.labels.length > THRESHOLDS.maxTargetClasses || ctx.table.rowCount < THRESHOLDS.minRowsForChecks) {
+    return { findings, scores, probesSkipped: null, skipped: null };
   }
+  // The lookup model needs labelled rows on both sides of the split; the reason is reported rather than a NaN score.
+  let labelledTest = 0;
+  let labelledTrain = 0;
+  for (let r = 0; r < ctx.table.rowCount; r++) {
+    if (t.codes[r]! < 0) continue;
+    if (ctx.split.isTest[r]) labelledTest++;
+    else labelledTrain++;
+  }
+  if (labelledTest === 0 || labelledTrain === 0) {
+    const skipped = `Label leakage and rewording: no test row of the split has a value in "${t.name}" (or no training row does), so there is nothing to score held out.`;
+    return { findings, scores, probesSkipped: null, skipped };
+  }
+  const probes = leakageProbes(ctx);
   for (const p of ctx.profiles) {
     if (p.index === t.index || p.index === ctx.splitColumn) continue;
     const reword = t.binned ? null : rewordingAgreement(ctx, p);
-    const isReword = reword !== null && reword.agreement >= THRESHOLDS.rewordMinAgreement;
+    const rewordGain = reword ? normalisedGain(reword.agreement, reword.baseline) : 0;
+    const isReword = reword !== null && reword.agreement >= THRESHOLDS.rewordMinAgreement && rewordGain >= THRESHOLDS.leakageMinGain;
     if (isReword) {
       findings.push({
         check: "target-rewording",
@@ -164,15 +183,17 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         title: `"${p.name}" looks like a rewording of the target "${t.name}"`,
         method:
           `Pairs each value of the column with one target value (greedy one-to-one matching by count) and measures how many rows agree with the pairing. ` +
-          `Flagged at ${THRESHOLDS.rewordMinAgreement} or more.`,
-        value: `agreement ${fmt(reword.agreement, 4)} (${pct(reword.agreement)} of rows with a target)`,
+          `Flagged at ${THRESHOLDS.rewordMinAgreement} or more, when the normalised gain over the share of the most common target value (what a one-value column gets for free) is at least ${THRESHOLDS.leakageMinGain}.`,
+        value: `agreement ${fmt(reword.agreement, 4)} (${pct(reword.agreement)} of rows with a target) vs ${fmt(reword.baseline, 4)} for the most common target value alone (normalised gain ${fmt(rewordGain)})`,
         evidence: reword.pairs.slice(0, THRESHOLDS.maxEvidence).map(([v, y]) => `"${v}" pairs with target "${y}"`),
       });
     }
     const s = singleFeatureScore(ctx, p);
     const gain = normalisedGain(s.accuracy, s.baseline);
-    const flagged = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
-    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, flagged });
+    const probeAuc = probes.auc.get(p.name) ?? NaN;
+    const byLookup = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
+    const flagged = byLookup || probeAuc >= THRESHOLDS.probeLeakAuc;
+    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, flagged });
     if (flagged && !isReword) {
       findings.push({
         check: "single-feature-leakage",
@@ -180,8 +201,10 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         severity: "problem",
         column: p.name,
         title: `"${p.name}" alone predicts the target suspiciously well`,
-        method: LEAK_METHOD,
-        value: `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows`,
+        method: LEAK_METHOD + (probes.method ? ` Second measure: ${probes.method}` : ""),
+        value:
+          `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows` +
+          (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : ""),
         evidence: [
           p.missing > 0 ? `${p.missing} missing cells in this column; whether a value is missing can itself carry the label` : `no missing cells`,
           `ask whether this column is known at prediction time, before the outcome happens`,
@@ -190,5 +213,5 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     }
   }
   scores.sort((a, b) => b.gain - a.gain || b.accuracy - a.accuracy);
-  return { findings, scores };
+  return { findings, scores, probesSkipped: probes.skipped, skipped: null };
 }

@@ -10,8 +10,9 @@ export type CellKind = 0 | 1 | 2 | 3 | 4 | 5;
 export const MISSING_TOKENS = ["", "na", "n/a", "nan", "null", "none", "?", "-"];
 const missingSet = new Set(MISSING_TOKENS);
 
-const INT_RE = /^[+-]?\d+$/;
-const DEC_RE = /^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?$/;
+// A whole part with a leading zero (00123, 007.5) is a code such as a postcode or an id, not a number, so it stays text.
+const INT_RE = /^[+-]?(?:0|[1-9]\d*)$/;
+const DEC_RE = /^[+-]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const BOOL_RE = /^(?:true|false|yes|no)$/i;
 const ISO_DATE_RE = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const US_DATE_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
@@ -41,12 +42,19 @@ export function parseDate(raw: string): number {
   return NaN;
 }
 
-/** Classifies one cell and returns its numeric value (dates as epoch milliseconds, booleans as 0 or 1, else NaN). */
-export function classify(raw: string): [CellKind, number] {
+// A decimal comma, as written in semicolon-separated files from many European locales: 1,5 or -0,25.
+const DEC_COMMA_RE = /^[+-]?(?:0|[1-9]\d*),\d+$/;
+
+/**
+ * Classifies one cell and returns its numeric value (dates as epoch milliseconds, booleans as 0 or 1, else NaN).
+ * With decimalComma, a value such as 1,5 is the decimal 1.5; it is only set for semicolon-separated files.
+ */
+export function classify(raw: string, decimalComma = false): [CellKind, number] {
   const s = raw.trim();
   if (missingSet.has(s.toLowerCase())) return [MISSING, NaN];
   if (INT_RE.test(s)) return [INTEGER, Number(s)];
   if (DEC_RE.test(s)) return [DECIMAL, Number(s)];
+  if (decimalComma && DEC_COMMA_RE.test(s)) return [DECIMAL, Number(s.replace(",", "."))];
   if (BOOL_RE.test(s)) {
     const l = s.toLowerCase();
     return [BOOLEAN, l === "true" || l === "yes" ? 1 : 0];

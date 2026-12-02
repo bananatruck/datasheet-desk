@@ -26,11 +26,20 @@ export function dateChecks(ctx: Context): Finding[] {
     if (rows.length < THRESHOLDS.minDatedRows) continue;
     rows.sort((a, b) => p.nums[a]! - p.nums[b]!);
     const q = Math.floor(rows.length / 4);
+    const ts = (i: number) => p.nums[rows[i]!]!;
+    // The earliest quarter is widened to every row sharing its last date, and the latest quarter to every row sharing
+    // its first date, so rows with one timestamp never land on both sides. Without two distinct groups there is no drift
+    // to measure.
+    let earlyEnd = q;
+    while (earlyEnd < rows.length && ts(earlyEnd) === ts(q - 1)) earlyEnd++;
+    let lateStart = rows.length - q;
+    while (lateStart > 0 && ts(lateStart - 1) === ts(rows.length - q)) lateStart--;
+    if (earlyEnd > lateStart) continue;
     const C = t.labels.length;
     const early = new Array<number>(C).fill(0);
     const late = new Array<number>(C).fill(0);
-    for (let i = 0; i < q; i++) early[t.codes[rows[i]!]!]!++;
-    for (let i = rows.length - q; i < rows.length; i++) late[t.codes[rows[i]!]!]!++;
+    for (let i = 0; i < earlyEnd; i++) early[t.codes[rows[i]!]!]!++;
+    for (let i = lateStart; i < rows.length; i++) late[t.codes[rows[i]!]!]!++;
     // When every dated row has the same target, the date's presence is what matters; the leakage check covers that.
     const classes = new Set(rows.map((r) => t.codes[r]!));
     if (classes.size < 2) continue;
@@ -55,17 +64,21 @@ export function dateChecks(ctx: Context): Finding[] {
       section: "basics",
       severity: drift ? "warning" : "note",
       column: p.name,
-      title: drift
-        ? `"${p.name}": the target changes over time, so a random split lets the model see the future`
-        : `"${p.name}" is a date column; a random split mixes past and future rows`,
+      // The title names the split the checks used: a random one, or the file's own.
+      title:
+        ctx.split.fromColumn === null
+          ? drift
+            ? `"${p.name}": the target changes over time, so a random split lets the model see the future`
+            : `"${p.name}" is a date column; a random split mixes past and future rows`
+          : `"${p.name}"${drift ? ": the target changes over time;" : " is a date column;"} ${pct(share)} of dated test rows in the file's split come before the latest training row`,
       method:
-        `Rows with a date and a target are sorted by date. Measured: the total variation distance between the target distribution in the earliest and the latest quarter of those rows, ` +
+        `Rows with a date and a target are sorted by date. Measured: the total variation distance between the target distribution in the earliest and the latest quarter of those rows (rows sharing a boundary date are kept together), ` +
         `and the share of test rows dated before the latest training row. A warning when the distance is ${THRESHOLDS.dateDriftMinDistance} or more. ` +
         `If the model will predict future rows, split by date instead.`,
       value: `distance ${fmt(tvd)}; ${pct(share)} of dated test rows are earlier than the latest training row`,
       evidence: [
-        `earliest quarter (${day(p.nums[rows[0]!]!)} to ${day(p.nums[rows[q - 1]!]!)}): ${show(early)}`,
-        `latest quarter (${day(p.nums[rows[rows.length - q]!]!)} to ${day(p.nums[rows[rows.length - 1]!]!)}): ${show(late)}`,
+        `earliest quarter (${day(ts(0))} to ${day(ts(earlyEnd - 1))}, ${earlyEnd} rows): ${show(early)}`,
+        `latest quarter (${day(ts(lateStart))} to ${day(ts(rows.length - 1))}, ${rows.length - lateStart} rows): ${show(late)}`,
       ],
     });
   }

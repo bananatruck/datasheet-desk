@@ -12,6 +12,7 @@ export type CheckId =
   | "conflicting-labels"
   | "near-duplicates"
   | "split-contamination"
+  | "train-test-shift"
   | "missing-values"
   | "constant-column"
   | "near-constant-column"
@@ -19,7 +20,8 @@ export type CheckId =
   | "impossible-values"
   | "class-imbalance"
   | "date-random-split"
-  | "ragged-rows";
+  | "ragged-rows"
+  | "text-encoding";
 
 export interface Finding {
   check: CheckId;
@@ -69,6 +71,8 @@ export interface LeakageScore {
   accuracy: number;
   baseline: number;
   gain: number;
+  /** Out-of-fold AUC of the one-column logistic probe; NaN when the probe did not run on this column. */
+  probeAuc: number;
   flagged: boolean;
 }
 

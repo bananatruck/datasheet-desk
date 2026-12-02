@@ -9,6 +9,8 @@ export interface Table {
   delimiter: Delimiter;
   /** Data rows whose field count differed from the header's; they were padded or cut to fit. */
   ragged: { count: number; examples: { row: number; fields: number }[] };
+  /** U+FFFD characters in data rows: what bytes that are not valid UTF-8 become when the file is read. */
+  replaced: { chars: number; rows: number; examples: number[] };
 }
 
 /** Builds a column-oriented table from rows. The first row is the header. */
@@ -17,15 +19,21 @@ export class TableBuilder {
   columns: string[][] = [];
   rowCount = 0;
   ragged: Table["ragged"] = { count: 0, examples: [] };
+  replaced: Table["replaced"] = { chars: 0, rows: 0, examples: [] };
 
   add(row: string[]): void {
     if (this.header === null) {
-      const seen = new Map<string, number>();
-      this.header = row.map((raw, i) => {
-        let name = raw.trim() || `column_${i + 1}`;
-        const n = seen.get(name) ?? 0;
-        seen.set(name, n + 1);
-        if (n > 0) name = `${name}_${n + 1}`;
+      // A repeated name gets the smallest suffix _2, _3, ... that is neither in the header nor already given out.
+      const bases = row.map((raw, i) => raw.trim() || `column_${i + 1}`);
+      const all = new Set(bases);
+      const used = new Set<string>();
+      this.header = bases.map((base) => {
+        let name = base;
+        for (let k = 2; used.has(name); k++) {
+          name = `${base}_${k}`;
+          if (all.has(name)) name = base;
+        }
+        used.add(name);
         return name;
       });
       this.columns = this.header.map(() => []);
@@ -38,6 +46,16 @@ export class TableBuilder {
         this.ragged.examples.push({ row: this.rowCount + 1, fields: row.length });
       }
     }
+    let replaced = 0;
+    for (const cell of row) {
+      if (!cell.includes("\ufffd")) continue;
+      for (const ch of cell) if (ch === "\ufffd") replaced++;
+    }
+    if (replaced > 0) {
+      this.replaced.chars += replaced;
+      this.replaced.rows++;
+      if (this.replaced.examples.length < THRESHOLDS.maxEvidence) this.replaced.examples.push(this.rowCount + 1);
+    }
     for (let c = 0; c < width; c++) this.columns[c]!.push(row[c] ?? "");
     this.rowCount++;
   }
@@ -49,6 +67,7 @@ export class TableBuilder {
       rowCount: this.rowCount,
       delimiter,
       ragged: this.ragged,
+      replaced: this.replaced,
     };
   }
 }

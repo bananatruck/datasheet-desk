@@ -7,7 +7,12 @@ if (!path) {
   console.error("usage: node scripts/make-large.ts <path> [megabytes]");
   process.exit(2);
 }
-const target = Number(mbArg ?? 50) * 1024 * 1024;
+const mb = Number(mbArg ?? 50);
+if (!Number.isFinite(mb) || mb <= 0) {
+  console.error(`size must be a positive number of megabytes, got "${mbArg}"`);
+  process.exit(2);
+}
+const target = mb * 1024 * 1024;
 const out = createWriteStream(path);
 let bytes = 0;
 let lines = 0;

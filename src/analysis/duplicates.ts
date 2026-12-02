@@ -2,15 +2,16 @@ import { THRESHOLDS } from "./thresholds.ts";
 import { DATE, DECIMAL, INTEGER, MISSING } from "./values.ts";
 import { fmt, pct, rowList, type Context, type Finding } from "./types.ts";
 
-const SEP = "\u001f";
+/** One cell of a row key: its length, then its text, so no cell content can shift the boundary between cells. */
+const part = (s: string): string => `${s.length}:${s}`;
 
-/** Exact key: the raw cells joined. */
+/** Exact key: the raw cells, each length-prefixed. */
 export function exactKeys(ctx: Context, skip: number | null = null): string[] {
   const { columns, rowCount } = ctx.table;
   const keys: string[] = new Array(rowCount);
   for (let r = 0; r < rowCount; r++) {
     let k = "";
-    for (let c = 0; c < columns.length; c++) if (c !== skip) k += columns[c]![r]! + SEP;
+    for (let c = 0; c < columns.length; c++) if (c !== skip) k += part(columns[c]![r]!);
     keys[r] = k;
   }
   return keys;
@@ -30,7 +31,7 @@ export function nearKeys(ctx: Context): string[] {
   const keys: string[] = new Array(rowCount);
   for (let r = 0; r < rowCount; r++) {
     let k = "";
-    for (const p of keep) k += normaliseCell(columns[p.index]![r]!, p.kinds[r]!, p.nums[r]!) + SEP;
+    for (const p of keep) k += part(normaliseCell(columns[p.index]![r]!, p.kinds[r]!, p.nums[r]!));
     keys[r] = k;
   }
   return keys;
@@ -163,8 +164,12 @@ export function duplicateChecks(ctx: Context): Finding[] {
     findings.push({
       check: "split-contamination",
       section: "contamination",
-      severity: "problem",
-      title: `${leaked} test rows have a copy or near copy in the training rows`,
+      // With no copy in this split, the expected count alone is a warning, and the title says so.
+      severity: leaked > 0 ? "problem" : "warning",
+      title:
+        leaked > 0
+          ? `${leaked} test rows have a copy or near copy in the training rows`
+          : `No test row has a copy in the training rows of this split, but about ${fmt(expected, 1)} would in a typical random split`,
       method:
         `Splits the rows with ${ctx.split.description}, then counts test rows whose exact cells, or near-duplicate key (text normalised, numbers rounded, identifier-like columns ignored), also occur among training rows.` +
         (ctx.split.fromColumn === null

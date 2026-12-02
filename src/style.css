@@ -29,7 +29,9 @@ h2 { font-size: 1.3rem; margin: 26px 0 10px; }
 h3 { font-size: 1.12rem; margin: 0 0 2px; }
 a { color: var(--accent); }
 header.site a { color: #fff; }
-:focus-visible { outline: 3px solid #f0b400; outline-offset: 2px; }
+:focus-visible { outline: 3px solid #1a1c20; outline-offset: 2px; }
+/* The skip link sits over the blue header, where a white ring contrasts and a dark one does not. */
+.skip:focus-visible { outline-color: #fff; }
 .small { font-size: 0.9rem; color: var(--muted); }
 .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; background: var(--panel); }
 .drop.over { border-color: var(--accent); background: var(--note-bg); }
@@ -38,10 +40,11 @@ header.site a { color: #fff; }
 .button.primary { background: var(--accent); color: #fff; }
 .button:hover { filter: brightness(0.95); }
 label.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-label.button:focus-within { outline: 3px solid #f0b400; outline-offset: 2px; }
+label.button:focus-within { outline: 3px solid #1a1c20; outline-offset: 2px; }
 .samples { margin-top: 12px; }
 .samples p { margin: 4px 0; }
-.status { min-height: 1.5em; margin-top: 10px; font-weight: 600; }
+.status { min-height: 1.5em; margin-top: 10px; font-weight: 600; overflow-wrap: anywhere; }
+.summary { overflow-wrap: anywhere; }
 progress { width: 100%; height: 10px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
 .controls label { font-weight: 600; }

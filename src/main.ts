@@ -14,7 +14,10 @@ const fileInput = $<HTMLInputElement>("file");
 const drop = $<HTMLDivElement>("drop");
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-const send = (m: ToWorker) => worker.postMessage(m);
+// The id of the latest request. Replies to older requests, and sample fetches started before it, are ignored.
+let latest = 0;
+type Request = ToWorker extends infer T ? (T extends unknown ? Omit<T, "id"> : never) : never;
+const send = (m: Request) => worker.postMessage({ ...m, id: ++latest } as ToWorker);
 // The user's local calendar day, so "dates after today" and the datasheet date match their clock.
 const today = () => {
   const d = new Date();
@@ -56,6 +59,7 @@ function showReport(report: Report, header: string[], target: number | null, par
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
+  if (m.id !== latest) return;
   if (m.type === "progress") {
     if (m.stage === "reading") {
       const mb = (b: number) => (b / (1024 * 1024)).toFixed(1);
@@ -95,12 +99,15 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-sample
     const name = b.dataset.sample!;
     clearResults();
     setBusy(`Loading ${name}...`, 0);
+    // Claim a request id now, so a file chosen while the sample downloads wins over the sample.
+    const mine = ++latest;
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}samples/${name}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      load(await res.blob(), name);
+      const blob = await res.blob();
+      if (mine === latest) load(blob, name);
     } catch (err) {
-      setBusy(`Could not load the sample: ${err instanceof Error ? err.message : String(err)}`, null);
+      if (mine === latest) setBusy(`Could not load the sample: ${err instanceof Error ? err.message : String(err)}`, null);
     }
   });
 }

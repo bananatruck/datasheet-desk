@@ -13,7 +13,7 @@ A student or engineer who is about to train a model on a CSV file they did not b
 1. Open the page. Nothing is uploaded anywhere: the file is read by a web worker in the same tab.
 2. Drop a CSV file on the drop zone, choose one with the file button, or press one of the two sample buttons.
 3. The page shows parsing progress. Parsing runs in a web worker, so the page stays responsive on large files.
-4. The app guesses the target column (a column named like `label`, `target`, `class`, `y` or `outcome`, else the last column) and runs every check. The user can pick another target from a list, and the checks run again.
+4. The app guesses the target column (a column named like `label`, `target`, `class`, `y` or `outcome`, else the last column that is not a split column) and runs every check. The user can pick another target from a list, and the checks run again.
 5. Findings appear grouped by section: label leakage, train and test contamination, and the basics. Each finding has a severity word (problem, warning or note), the method used, the measured value, and evidence such as row numbers or example values.
 6. A datasheet (what the file contains, how it was checked, what was found, what was not checked) is shown and can be saved as a `.md` file or copied.
 
@@ -25,17 +25,19 @@ The train and test split used by the checks is a seeded random 80/20 split by ro
 | Check | Method | Flags when |
 |---|---|---|
 | Single-feature leakage | For each column, a lookup model on one column alone: numbers and dates with more than 50 distinct values are cut into 10 quantile bins learned on the training rows, every other value is its own key, missing is its own value. Each bin predicts the most common target value in training. Measured: held-out accuracy and the majority-class baseline. | accuracy at least 0.95 and normalised gain over the baseline at least 0.8 |
-| Rewording of the target | Agreement of the best one-to-one mapping between a column's values and the target's values, over all rows. | agreement at least 0.99, and the column has no more distinct values than the target |
+| Logistic leakage probe | For a two-class target: a logistic regression on one column (numbers standardised on the training folds with a missing flag, text with at most 10 values one-hot encoded), scored by 5-fold stratified cross-validated AUC (seed 42) on at most 5,000 rows, a seeded sample above that. | out-of-fold AUC at least 0.98 |
+| Rewording of the target | Agreement of the best one-to-one mapping between a column's values and the target's values, over all rows. | agreement at least 0.99, normalised gain over the share of the most common target value at least 0.8, and the column has no more distinct values than the target |
 | Identifier-like column | Distinct values divided by non-missing values, and the column name. | ratio at least 0.95 with at least 20 rows, or a name like `id` or `uuid` with ratio at least 0.5 |
 | Exact duplicate rows | Rows whose cells are identical. | any |
 | Conflicting labels | Rows identical except for the target, with different target values. | any |
 | Near-duplicate rows | Rows identical after normalising: text lower-cased and trimmed with spaces collapsed, numbers rounded to 3 significant figures, identifier-like columns ignored. Exact duplicates are not counted again. | any |
 | Split contamination | For the seeded split: test rows with an exact or near duplicate in training. Also the expected count over random splits, from the size of each duplicate group. If the file has a column named `split`, `set` or `fold` with train and test values, that split is used instead. | any |
-| Missing values | Empty cells and the tokens `NA`, `N/A`, `NaN`, `null`, `None`, `?`, `-` (case-insensitive), per column. | warning at 20% or more, note below that |
+| Adversarial validation | Only when the file has its own split column: a logistic regression on every column except the target and the split learns to tell test rows from training rows; out-of-fold AUC from 5-fold stratified cross-validation, with each column's one-column AUC as evidence. | warning at AUC 0.7 or more, note below |
+| Missing values | Empty cells and the tokens `NA`, `N/A`, `NaN`, `null`, `None`, `?`, `-` (case-insensitive), per column. In the target, only empty cells are missing, so a class named `None` or `NA` is kept. | warning at 20% or more, note below that |
 | Constant and near-constant | Share of the most common value. | constant: one value; near-constant: at least 0.99 |
 | Mixed types | Each cell classed as integer, decimal, boolean, date or text; the dominant class is the most common. | a number or date column where 0% < other cells < 50% |
 | Impossible values | Rules by column name: age outside 0 to 130, negative counts, prices, amounts or durations, percentages outside 0 to 100, probabilities outside 0 to 1, latitude outside -90 to 90, longitude outside -180 to 180, dates after the day of the check. | any |
-| Class imbalance | Share of the least common target value. | below 0.10 |
+| Class imbalance | Share of the least common target value, divided by the balanced share 1/k for k target values. | below 0.2 of the balanced share (below 0.10 with two classes) |
 | Dates and random splits | For each date column: share of test rows dated before the latest training row, and the total variation distance between the target distribution in the earliest and latest quarter of rows by date. | warning when the distance is at least 0.10, note otherwise |
 
 Every finding is described as a measurement or a heuristic, never as certain.
@@ -43,7 +45,7 @@ A check that cannot run (no target chosen, fewer than 20 rows, no date column) s
 
 ## Out of scope
 
-- No language model, no server, no upload, no account. The AI connection is that this is tooling for people who build models.
+- No language model, no server, no upload, no account. The only models are the small logistic regressions trained in the browser as probes.
 - Formats other than delimited text (CSV, TSV, semicolon-separated). No Excel, Parquet or JSON.
 - Leakage that needs domain knowledge (a column recorded after the outcome but not predictive on its own), label quality, fairness, privacy and personal data, and anything about the meaning of text columns.
 - Multi-column leakage (two columns that together reveal the target).

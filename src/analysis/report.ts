@@ -3,6 +3,7 @@ import { encodeTarget, findSplitColumn, idLikeColumns, makeSplit } from "./conte
 import { dateChecks } from "./dates.ts";
 import { duplicateChecks } from "./duplicates.ts";
 import { leakageChecks } from "./leakage.ts";
+import { adversarialValidation } from "./probes.ts";
 import { profileColumn, type ColumnProfile } from "./profile.ts";
 import type { Table } from "./table.ts";
 import { THRESHOLDS } from "./thresholds.ts";
@@ -35,8 +36,9 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   const idLike = idLikeColumns(profiles, table.rowCount, [targetIndex, splitColumn]);
   const ctx: Context = { table, profiles, target, split, splitColumn, idLike, today };
 
-  const { findings: leak, scores } = leakageChecks(ctx);
-  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...basicChecks(ctx), ...dateChecks(ctx)];
+  const { findings: leak, scores, probesSkipped, skipped: leakSkipped } = leakageChecks(ctx);
+  const shift = adversarialValidation(ctx);
+  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...(shift.finding ? [shift.finding] : []), ...basicChecks(ctx), ...dateChecks(ctx)];
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
 
   const notChecked: string[] = [];
@@ -46,17 +48,22 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   else if (target.labels.length > THRESHOLDS.maxTargetClasses) notChecked.push(`Label leakage and rewording: the target "${target.name}" has ${target.labels.length} distinct values, more than the ${THRESHOLDS.maxTargetClasses} these checks handle; it may be an identifier rather than a label.`);
   else if (tooFew) notChecked.push(`Label leakage and identifier columns: the file has fewer than ${THRESHOLDS.minRowsForChecks} rows.`);
   if (target?.binned) notChecked.push("Class imbalance and rewording of the target: the target is numeric and was binned, so there are no classes to compare.");
+  if (leakSkipped) notChecked.push(leakSkipped);
+  if (probesSkipped) notChecked.push(probesSkipped);
+  if (shift.skipped) notChecked.push(shift.skipped);
   if (!profiles.some((p) => p.kind === "date")) notChecked.push("Dates and random splits: no column was recognised as a date (formats read: YYYY-MM-DD, YYYY/MM/DD with optional time, and MM/DD/YYYY).");
   notChecked.push(...ALWAYS_NOT_CHECKED);
 
   const checksRun = [
-    target && target.labels.length >= 2 && target.labels.length <= THRESHOLDS.maxTargetClasses && !tooFew ? "single-feature leakage" : null,
-    target && !target.binned && target.labels.length >= 2 && target.labels.length <= THRESHOLDS.maxTargetClasses && !tooFew ? "rewording of the target" : null,
+    scores.length > 0 ? "single-feature leakage" : null,
+    scores.length > 0 && !target?.binned ? "rewording of the target" : null,
+    scores.some((s) => Number.isFinite(s.probeAuc)) ? "logistic leakage probes" : null,
     !tooFew ? "identifier-like columns" : null,
     "exact duplicates",
     "near duplicates",
     target ? "conflicting labels" : null,
     "split contamination",
+    shift.finding ? "adversarial validation of the split" : null,
     "missing values",
     "constant and near-constant columns",
     "mixed types",
@@ -66,9 +73,10 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
     "rows with the wrong number of fields",
   ].filter((x): x is string => x !== null);
 
-  const targetClasses = target
-    ? target.labels.map((label, i) => ({ label, count: target.codes.reduce((a, y) => a + (y === i ? 1 : 0), 0) }))
-    : [];
+  // One pass over the rows: a scan per class would take minutes for a target with tens of thousands of values.
+  const classCounts = new Array<number>(target?.labels.length ?? 0).fill(0);
+  if (target) for (const y of target.codes) if (y >= 0) classCounts[y]!++;
+  const targetClasses = target ? target.labels.map((label, i) => ({ label, count: classCounts[i]! })) : [];
 
   return {
     fileName: opts.fileName,
