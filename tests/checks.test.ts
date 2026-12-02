@@ -306,6 +306,28 @@ describe("basics", () => {
     expect(of(r, "date-random-split")).toEqual([]);
   });
 
+  it("names every date column it could not compare and why, and lists the date check as run only when one was compared", () => {
+    // "same" has one date; "few" has 30 dated rows; "flat" has one target value on its dated rows; "d" is compared.
+    const csv = csvOf(["same", "few", "flat", "d", "y"], 200, (i) => [
+      "2024-01-01",
+      i < 30 ? `2024-02-${String(1 + (i % 28)).padStart(2, "0")}` : "",
+      i % 2 === 0 ? `2024-03-${String(1 + (i % 28)).padStart(2, "0")}` : "",
+      `2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`,
+      i % 2,
+    ]);
+    const r = check(csv, "y");
+    expect(of(r, "date-random-split").map((f) => f.column)).toEqual(["d"]);
+    expect(r.checksRun).toContain("dates and random splits");
+    expect(r.notChecked.filter((s) => s.startsWith("Dates and random splits:"))).toEqual([
+      'Dates and random splits: "same" was not compared, because every row with a date and a target shares one date, so the earliest and latest quarters cannot be told apart.',
+      'Dates and random splits: "few" was not compared, because only 30 rows have both a date and a target (40 needed).',
+      'Dates and random splits: "flat" was not compared, because every row with a date has the same target value; the leakage checks cover a date that only appears with one label.',
+    ]);
+    const one = check(csvOf(["same", "y"], 200, (i) => ["2024-01-01", i % 2]), "y");
+    expect(one.checksRun).not.toContain("dates and random splits");
+    expect(one.notChecked.some((s) => s.startsWith('Dates and random splits: "same" was not compared'))).toBe(true);
+  });
+
   it("keeps rows that share a boundary date in the same group", () => {
     // 50 rows a day for four days; the label flips on the third day, so the earliest and latest groups differ fully.
     const r = check(csvOf(["d", "y"], 200, (i) => [`2024-01-0${1 + Math.floor(i / 50)}`, i < 100 ? 0 : 1]), "y");

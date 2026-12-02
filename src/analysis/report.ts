@@ -43,7 +43,8 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
 
   const { findings: leak, scores, probesSkipped, skipped: leakSkipped } = leakageChecks(ctx);
   const shift = adversarialValidation(ctx);
-  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...(shift.finding ? [shift.finding] : []), ...basicChecks(ctx), ...dateChecks(ctx)];
+  const dates = dateChecks(ctx);
+  const findings: Finding[] = [...leak, ...identifierFindings(ctx), ...duplicateChecks(ctx), ...(shift.finding ? [shift.finding] : []), ...basicChecks(ctx), ...dates.findings];
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
 
   const notChecked: string[] = [];
@@ -56,6 +57,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   if (leakSkipped) notChecked.push(leakSkipped);
   if (probesSkipped) notChecked.push(probesSkipped);
   if (shift.skipped) notChecked.push(shift.skipped);
+  notChecked.push(...dates.skipped);
   if (!profiles.some((p) => p.kind === "date")) notChecked.push("Dates and random splits: no column was recognised as a date (formats read: YYYY-MM-DD, YYYY/MM/DD with optional time, and MM/DD/YYYY).");
   notChecked.push(...ALWAYS_NOT_CHECKED);
 
@@ -75,7 +77,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
     "mixed types",
     "impossible values",
     target && !target.binned ? "class imbalance" : null,
-    target && profiles.some((p) => p.kind === "date") ? "dates and random splits" : null,
+    dates.compared > 0 ? "dates and random splits" : null,
     "rows with the wrong number of fields",
   ].filter((x): x is string => x !== null);
 

@@ -14,16 +14,25 @@ export function totalVariation(a: number[], b: number[]): number {
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-export function dateChecks(ctx: Context): Finding[] {
+/**
+ * Compares the target over time for every date column. A date column that could not be compared is named in skipped
+ * with the reason, and compared counts the columns that were, so the report never lists a comparison that did not run.
+ */
+export function dateChecks(ctx: Context): { findings: Finding[]; compared: number; skipped: string[] } {
   const findings: Finding[] = [];
+  const skipped: string[] = [];
   const t = ctx.target;
-  if (!t || t.labels.length < 2) return findings;
+  if (!t || t.labels.length < 2) return { findings, compared: 0, skipped };
+  const notCompared = (name: string, why: string) => skipped.push(`Dates and random splits: "${name}" was not compared, because ${why}.`);
   const n = ctx.table.rowCount;
   for (const p of ctx.profiles) {
     if (p.kind !== "date" || p.index === t.index) continue;
     const rows: number[] = [];
     for (let r = 0; r < n; r++) if (p.kinds[r] === DATE && t.codes[r]! >= 0) rows.push(r);
-    if (rows.length < THRESHOLDS.minDatedRows) continue;
+    if (rows.length < THRESHOLDS.minDatedRows) {
+      notCompared(p.name, `only ${rows.length} ${rows.length === 1 ? "row has" : "rows have"} both a date and a target (${THRESHOLDS.minDatedRows} needed)`);
+      continue;
+    }
     rows.sort((a, b) => p.nums[a]! - p.nums[b]!);
     const q = Math.floor(rows.length / 4);
     const ts = (i: number) => p.nums[rows[i]!]!;
@@ -34,7 +43,10 @@ export function dateChecks(ctx: Context): Finding[] {
     while (earlyEnd < rows.length && ts(earlyEnd) === ts(q - 1)) earlyEnd++;
     let lateStart = rows.length - q;
     while (lateStart > 0 && ts(lateStart - 1) === ts(rows.length - q)) lateStart--;
-    if (earlyEnd > lateStart) continue;
+    if (earlyEnd > lateStart) {
+      notCompared(p.name, "every row with a date and a target shares one date, so the earliest and latest quarters cannot be told apart");
+      continue;
+    }
     const C = t.labels.length;
     const early = new Array<number>(C).fill(0);
     const late = new Array<number>(C).fill(0);
@@ -42,7 +54,10 @@ export function dateChecks(ctx: Context): Finding[] {
     for (let i = lateStart; i < rows.length; i++) late[t.codes[rows[i]!]!]!++;
     // When every dated row has the same target, the date's presence is what matters; the leakage check covers that.
     const classes = new Set(rows.map((r) => t.codes[r]!));
-    if (classes.size < 2) continue;
+    if (classes.size < 2) {
+      notCompared(p.name, "every row with a date has the same target value; the leakage checks cover a date that only appears with one label");
+      continue;
+    }
     const tvd = totalVariation(early, late);
     let maxTrain = -Infinity;
     for (const r of rows) if (!ctx.split.isTest[r]) maxTrain = Math.max(maxTrain, p.nums[r]!);
@@ -82,5 +97,5 @@ export function dateChecks(ctx: Context): Finding[] {
       ],
     });
   }
-  return findings;
+  return { findings, compared: findings.length, skipped };
 }
