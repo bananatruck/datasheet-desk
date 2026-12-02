@@ -17,7 +17,8 @@ export const THRESHOLDS = {
   missingWarnShare: 0.2,
   nearConstantShare: 0.99,
   mixedTypeMaxShare: 0.5,
-  imbalanceMinShare: 0.1,
+  /** Smallest class share divided by the balanced share 1/k; with two classes 0.2 means a share below 10%. */
+  imbalanceMinRatio: 0.2,
   dateDriftMinDistance: 0.1,
   minDatedRows: 40,
   earliestPlausibleDate: "1900-01-01",

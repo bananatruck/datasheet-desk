@@ -200,18 +200,23 @@ export function basicChecks(ctx: Context): Finding[] {
     let min = 0;
     for (let c = 1; c < counts.length; c++) if (counts[c]! < counts[min]!) min = c;
     const share = counts[min]! / Math.max(1, total);
+    // Compared with a balanced target's share 1/k, so a balanced target with many classes is not called imbalanced.
+    const k = counts.length;
+    const ratio = share * k;
+    const imbalanced = ratio < THRESHOLDS.imbalanceMinRatio;
     const dist = counts.map((c, i) => `"${t.labels[i]}": ${c} (${pct(c / total)})`);
     findings.push({
       check: "class-imbalance",
       section: "basics",
-      severity: share < THRESHOLDS.imbalanceMinShare ? "warning" : "note",
+      severity: imbalanced ? "warning" : "note",
       column: t.name,
-      title:
-        share < THRESHOLDS.imbalanceMinShare
-          ? `The target is imbalanced: "${t.labels[min]}" is ${pct(share)} of rows`
-          : `Target classes: the smallest, "${t.labels[min]}", is ${pct(share)} of rows`,
-      method: `Share of the least common target value among rows with a target. A warning below ${pct(THRESHOLDS.imbalanceMinShare)}; accuracy alone is misleading there.`,
-      value: `smallest class share ${fmt(share)}`,
+      title: imbalanced
+        ? `The target is imbalanced: "${t.labels[min]}" is ${pct(share)} of rows`
+        : `Target classes: the smallest, "${t.labels[min]}", is ${pct(share)} of rows`,
+      method:
+        `Share of the least common target value among rows with a target, divided by the share each of the ${k} values would have in a balanced target (1/${k}). ` +
+        `A warning below ${THRESHOLDS.imbalanceMinRatio} of the balanced share (below ${pct(THRESHOLDS.imbalanceMinRatio / k)} here); accuracy alone is misleading there.`,
+      value: `smallest class share ${fmt(share)}, ${ratio.toFixed(2)} of the balanced share 1/${k}`,
       evidence: dist.slice(0, 10),
     });
   }

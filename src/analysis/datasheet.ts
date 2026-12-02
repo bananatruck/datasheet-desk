@@ -52,7 +52,7 @@ export function toMarkdown(r: Report): string {
     `- Thresholds: leakage at held-out accuracy ${THRESHOLDS.leakageMinAccuracy} and normalised gain ${THRESHOLDS.leakageMinGain}; ` +
       `rewording at agreement ${THRESHOLDS.rewordMinAgreement}; identifier at distinct ratio ${THRESHOLDS.idMinRatio}; ` +
       `missing warning at ${pct(THRESHOLDS.missingWarnShare)}; near-constant at ${pct(THRESHOLDS.nearConstantShare)}; ` +
-      `imbalance below ${pct(THRESHOLDS.imbalanceMinShare)}; date drift at distance ${THRESHOLDS.dateDriftMinDistance}; ` +
+      `imbalance when the smallest class is below ${THRESHOLDS.imbalanceMinRatio} of its balanced share (${pct(THRESHOLDS.imbalanceMinRatio / 2)} with two classes); date drift at distance ${THRESHOLDS.dateDriftMinDistance}; ` +
       `logistic leakage probe at out-of-fold AUC ${THRESHOLDS.probeLeakAuc}; adversarial validation warning at AUC ${THRESHOLDS.adversarialWarnAuc}.`,
   );
   L.push(

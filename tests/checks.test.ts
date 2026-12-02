@@ -205,6 +205,13 @@ describe("basics", () => {
     expect(f!.title).toMatch(/"rare" is 5\.0% of rows/);
   });
 
+  it("does not call a balanced target with many classes imbalanced", () => {
+    const r = check(csvOf(["x", "y"], 240, (i) => [i % 7, `c${i % 12}`]), "y");
+    const [f] = of(r, "class-imbalance");
+    expect(f!.severity).toBe("note");
+    expect(f!.value).toBe("smallest class share 0.083, 1.00 of the balanced share 1/12");
+  });
+
   it("warns when the target drifts with a date column", () => {
     const r = check(csvOf(["d", "y"], 200, (i) => [`2024-${String(1 + Math.floor(i / 20)).padStart(2, "0")}-01`, i < 100 ? 0 : 1]), "y");
     const [f] = of(r, "date-random-split");
