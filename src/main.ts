@@ -1,0 +1,114 @@
+import "./style.css";
+import { toMarkdown } from "./analysis/datasheet.ts";
+import type { Report } from "./analysis/types.ts";
+import type { FromWorker, ToWorker } from "./protocol.ts";
+import { el, renderSections, renderSummary } from "./render.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const status = $<HTMLDivElement>("status");
+const progress = $<HTMLProgressElement>("progress");
+const results = $<HTMLElement>("results");
+const targetSelect = $<HTMLSelectElement>("target");
+const datasheet = $<HTMLPreElement>("datasheet");
+const fileInput = $<HTMLInputElement>("file");
+const drop = $<HTMLDivElement>("drop");
+
+const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+const send = (m: ToWorker) => worker.postMessage(m);
+const today = () => new Date().toISOString();
+let markdown = "";
+let currentName = "";
+
+function setBusy(text: string, value: number | null): void {
+  status.textContent = text;
+  progress.hidden = value === null;
+  if (value !== null) progress.value = value;
+  document.body.classList.toggle("busy", value !== null);
+}
+
+function load(file: Blob, name: string): void {
+  currentName = name;
+  setBusy(`Reading ${name}...`, 0);
+  send({ type: "load", file, name, today: today() });
+}
+
+function showReport(report: Report, header: string[], target: number | null, parseMs: number, checkMs: number, bytes: number): void {
+  targetSelect.replaceChildren(el("option", { value: "" }, "(none)"), ...header.map((h, i) => el("option", { value: String(i) }, h)));
+  targetSelect.value = target === null ? "" : String(target);
+  $("summary").replaceChildren(renderSummary(report, parseMs, checkMs, bytes));
+  $("sections").replaceChildren(renderSections(report));
+  markdown = toMarkdown(report);
+  datasheet.textContent = markdown;
+  results.hidden = false;
+  setBusy(`Checked ${report.fileName}: ${report.findings.filter((f) => f.severity === "problem").length} problems, ${report.findings.filter((f) => f.severity === "warning").length} warnings.`, null);
+}
+
+worker.onmessage = (e: MessageEvent<FromWorker>) => {
+  const m = e.data;
+  if (m.type === "progress") {
+    if (m.stage === "reading") {
+      const mb = (b: number) => (b / (1024 * 1024)).toFixed(1);
+      setBusy(`Reading ${currentName}: ${mb(m.bytes)} of ${mb(m.total)} MB`, m.total ? m.bytes / m.total : 0);
+    } else setBusy(`Running the checks on ${currentName}...`, 1);
+  } else if (m.type === "report") {
+    showReport(m.report, m.header, m.target, m.parseMs, m.checkMs, m.bytes);
+  } else {
+    setBusy(`Could not check the file: ${m.message}`, null);
+  }
+};
+worker.onerror = (e) => setBusy(`The checker stopped: ${e.message}`, null);
+
+fileInput.addEventListener("change", () => {
+  const f = fileInput.files?.[0];
+  if (f) load(f, f.name);
+  fileInput.value = "";
+});
+
+drop.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  drop.classList.add("over");
+});
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  drop.classList.remove("over");
+  const f = e.dataTransfer?.files[0];
+  if (f) load(f, f.name);
+});
+
+for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-sample]")) {
+  b.addEventListener("click", async () => {
+    const name = b.dataset.sample!;
+    setBusy(`Loading ${name}...`, 0);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}samples/${name}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      load(await res.blob(), name);
+    } catch (err) {
+      setBusy(`Could not load the sample: ${err instanceof Error ? err.message : String(err)}`, null);
+    }
+  });
+}
+
+targetSelect.addEventListener("change", () => {
+  setBusy("Running the checks again with the new target...", 1);
+  send({ type: "analyse", target: targetSelect.value === "" ? null : Number(targetSelect.value), today: today() });
+});
+
+$("save").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+  const a = el("a", { href: url, download: `${currentName.replace(/\.[^.]+$/, "") || "file"}.datasheet.md` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(markdown);
+    $("copied").textContent = "Copied.";
+  } catch {
+    $("copied").textContent = "Copying was blocked; select the text below instead.";
+  }
+});
