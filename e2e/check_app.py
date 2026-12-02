@@ -84,6 +84,11 @@ def main():
             check(dl.value.suggested_filename == "churn-leaky.datasheet.md", "datasheet file name")
             check(md.startswith("# Datasheet: churn-leaky.csv") and "## What was not checked" in md, "datasheet content")
 
+            page.select_option("#target", label="monthly_spend")
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked')")
+            scores = page.locator("details.scores").text_content()
+            check("Probe R² (5-fold)" in scores, "a numeric target gets the linear probe's out-of-fold R squared")
+
             page.get_by_role("button", name="Copy Markdown").click()
             page.wait_for_function("document.querySelector('#copied').textContent !== ''")
             page.select_option("#target", label="(none)")

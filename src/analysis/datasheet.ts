@@ -1,5 +1,5 @@
 import { THRESHOLDS } from "./thresholds.ts";
-import { scoreCells, SCORE_HEADERS } from "./scores.ts";
+import { probeColumnNote, scoreCells, scoreHeaders } from "./scores.ts";
 import { pct, severityCount, type Report, type Section } from "./types.ts";
 
 const SECTION_TITLES: Record<Section, string> = {
@@ -50,10 +50,10 @@ export function toMarkdown(r: Report): string {
       `rewording at agreement ${THRESHOLDS.rewordMinAgreement}; identifier at distinct ratio ${THRESHOLDS.idMinRatio}; ` +
       `missing warning at ${pct(THRESHOLDS.missingWarnShare)}; near-constant at ${pct(THRESHOLDS.nearConstantShare)}; ` +
       `imbalance when the smallest class is below ${THRESHOLDS.imbalanceMinRatio} of its balanced share (${pct(THRESHOLDS.imbalanceMinRatio / 2)} with two classes); date drift at distance ${THRESHOLDS.dateDriftMinDistance}; ` +
-      `logistic leakage probe at out-of-fold AUC ${THRESHOLDS.probeLeakAuc}; adversarial validation warning at AUC ${THRESHOLDS.adversarialWarnAuc}.`,
+      `logistic leakage probe at out-of-fold AUC ${THRESHOLDS.probeLeakAuc}; linear leakage probe at out-of-fold R² ${THRESHOLDS.probeLeakR2}; adversarial validation warning at AUC ${THRESHOLDS.adversarialWarnAuc}.`,
   );
   L.push(
-    `- Models: the leakage probes and adversarial validation are logistic regressions trained in the browser, scored by ${THRESHOLDS.probeFolds}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}) on at most ${THRESHOLDS.probeMaxRows} rows (a seeded random sample above that). ` +
+    `- Models: the leakage probes and adversarial validation are logistic regressions trained in the browser, scored by ${THRESHOLDS.probeFolds}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}) on at most ${THRESHOLDS.probeMaxRows} rows (a seeded random sample above that); for a numeric target the leakage probes are linear regressions scored by out-of-fold R² on ${THRESHOLDS.probeFolds} seeded folds. ` +
       "Every model score is out of fold. No language model is used.",
   );
   L.push("- Row numbers count data rows from 1, after the header.", "");
@@ -79,8 +79,9 @@ export function toMarkdown(r: Report): string {
     L.push("### Single-column scores", "");
     L.push("Held-out accuracy of a lookup model that sees one column only, highest normalised gain first.");
     L.push("A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class (it is also 0 when that guess is already always right); it does not mean the column is useless to a full model.");
-    L.push("Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).", "");
-    L.push(`| ${SCORE_HEADERS.join(" | ")} |`, `|${SCORE_HEADERS.map(() => "---").join("|")}|`);
+    L.push(probeColumnNote(r), "");
+    const headers = scoreHeaders(r);
+    L.push(`| ${headers.join(" | ")} |`, `|${headers.map(() => "---").join("|")}|`);
     for (const s of r.leakageScores) L.push(`| ${scoreCells(s).map(cell).join(" | ")} |`);
     L.push("");
   }

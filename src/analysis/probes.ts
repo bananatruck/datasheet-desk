@@ -1,14 +1,15 @@
 // Small models trained in the worker as diagnostic instruments. Every score is out of fold.
 import { rejectedSplitColumn } from "./context.ts";
-import { sampleRows, stratifiedFolds } from "./folds.ts";
-import { crossValidatedAuc, encodeColumn, type SkipReason } from "./model.ts";
+import { sampleRows, seededFolds, stratifiedFolds } from "./folds.ts";
+import { crossValidatedAuc, crossValidatedR2, encodeColumn, type SkipReason } from "./model.ts";
+import { fitsKind } from "./profile.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import type { Context, Finding } from "./types.ts";
 
 const K = THRESHOLDS.probeFolds;
 
-/** Model AUCs are shown to two decimals, no more. */
-export const auc2 = (x: number): string => (Number.isFinite(x) ? x.toFixed(2) : "n/a");
+/** Model AUCs and R² values are shown to two decimals, no more; a tiny negative R² shows as 0.00, not -0.00. */
+export const auc2 = (x: number): string => (Number.isFinite(x) ? x.toFixed(2).replace(/^-0\.00$/, "0.00") : "n/a");
 
 /**
  * True when an AUC reaches a threshold as shown: the decision uses the same two-decimal value the page prints,
@@ -114,8 +115,10 @@ export function adversarialValidation(ctx: Context): AdversarialResult {
 }
 
 export interface LeakageProbes {
-  /** Out-of-fold AUC per column name; absent for a column that gives the model no input. */
+  /** Out-of-fold AUC per column name, for a two-class target; absent for a column that gives the model no input. */
   auc: Map<string, number>;
+  /** Out-of-fold R squared per column name, for a numeric target; absent for a column that gives the model no input. */
+  r2: Map<string, number>;
   /** How the probes were fitted, for the finding's method. */
   method: string;
   /** Set when the probes could not run, for the "not checked" list. */
@@ -128,10 +131,11 @@ export interface LeakageProbes {
  */
 export function leakageProbes(ctx: Context): LeakageProbes {
   const t = ctx.target;
-  const none = (skipped: string): LeakageProbes => ({ auc: new Map(), method: "", skipped });
+  const none = (skipped: string): LeakageProbes => ({ auc: new Map(), r2: new Map(), method: "", skipped });
   if (!t) return none("Logistic leakage probes: no target column was chosen.");
-  if (t.binned || t.labels.length !== 2) {
-    return none(`Logistic leakage probes: they need a target with exactly two values, and "${t.name}" has ${t.labels.length}${t.binned ? " bins" : ""}; the lookup model's accuracy against the majority baseline is the leakage measure there.`);
+  if (t.binned) return linearProbes(ctx);
+  if (t.labels.length !== 2) {
+    return none(`Logistic leakage probes: they need a target with exactly two values, or a number column with more than ${THRESHOLDS.maxCategoricalTargetValues} distinct values, and "${t.name}" has ${t.labels.length} values; the lookup model's accuracy against the majority baseline is the leakage measure there.`);
   }
   const candidates: number[] = [];
   for (let r = 0; r < ctx.table.rowCount; r++) if (t.codes[r]! >= 0) candidates.push(r);
@@ -148,5 +152,29 @@ export function leakageProbes(ctx: Context): LeakageProbes {
   const method =
     `A logistic regression on this column alone, scored by ${K}-fold stratified cross-validation (seed ${THRESHOLDS.probeSeed}) as out-of-fold AUC; ` +
     `flagged at ${THRESHOLDS.probeLeakAuc} or more. ${ENCODING} ${samplingSentence(rows.length, candidates.length, sampled)}`;
-  return { auc, method, skipped: null };
+  return { auc, r2: new Map(), method, skipped: null };
+}
+
+/** For a numeric target: a linear regression on each column alone, scored by out-of-fold R squared. */
+function linearProbes(ctx: Context): LeakageProbes {
+  const t = ctx.target!;
+  const p = ctx.profiles[t.index]!;
+  const candidates: number[] = [];
+  for (let r = 0; r < ctx.table.rowCount; r++) if (fitsKind("number", p.kinds[r]!) && Number.isFinite(p.nums[r]!)) candidates.push(r);
+  const { rows, sampled } = probeRows(candidates);
+  if (rows.length < 4 * K) {
+    return { auc: new Map(), r2: new Map(), method: "", skipped: `Linear leakage probes: not enough rows to tell (they need at least ${4 * K} rows with a numeric target).` };
+  }
+  const y = Float64Array.from(rows, (r) => p.nums[r]!);
+  const folds = seededFolds(rows.length, K, THRESHOLDS.probeSeed);
+  const r2 = new Map<string, number>();
+  for (const q of ctx.profiles) {
+    if (q.index === t.index || q.index === ctx.splitColumn) continue;
+    const { features, skipped } = encodeColumn(q, ctx.table.columns[q.index]!, rows);
+    if (!skipped) r2.set(q.name, crossValidatedR2(features.features, y, folds, K));
+  }
+  const method =
+    `A linear regression on this column alone predicts the numeric target, scored by ${K}-fold cross-validation (seed ${THRESHOLDS.probeSeed}) as out-of-fold R²; ` +
+    `flagged at ${THRESHOLDS.probeLeakR2} or more. ${ENCODING} ${samplingSentence(rows.length, candidates.length, sampled)}`;
+  return { auc: new Map(), r2, method, skipped: null };
 }

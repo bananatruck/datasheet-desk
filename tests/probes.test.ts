@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toMarkdown } from "../src/analysis/datasheet.ts";
 import { aucReaches } from "../src/analysis/probes.ts";
 import { analyse } from "../src/analysis/report.ts";
 import { seededRandom } from "../src/analysis/stats.ts";
@@ -107,7 +108,7 @@ describe("logistic leakage probes", () => {
     const csv = "x,y\n" + Array.from({ length: 90 }, (_, i) => `${i % 7},${["a", "b", "c"][i % 3]}`).join("\n");
     const r = check(csv, "y");
     expect(r.leakageScores.every((s) => Number.isNaN(s.probeAuc))).toBe(true);
-    expect(r.notChecked.some((s) => /^Logistic leakage probes: they need a target with exactly two values, and "y" has 3;/.test(s))).toBe(true);
+    expect(r.notChecked.some((s) => /^Logistic leakage probes: they need a target with exactly two values, or a number column with more than 20 distinct values, and "y" has 3 values;/.test(s))).toBe(true);
   });
 
   it("says there are not enough rows to tell when a class is too small", () => {
@@ -217,5 +218,43 @@ describe("a column named like a split that is not used as one", () => {
     expect(r.notChecked).toContain(
       'Adversarial validation of the train and test split: column "split" was not used as the split, because besides train and test values it holds "" (empty) and "unlabelled"; the checks used their own random split, whose two sides look alike by construction.',
     );
+  });
+});
+
+describe("linear leakage probes for a numeric target", () => {
+  /** "price" is the target; "total" is price plus a cent of noise, "noise" is unrelated, "size" explains part of it. */
+  function numeric(n: number): string {
+    const rnd = seededRandom(41);
+    const lines = ["size,noise,total,price"];
+    for (let i = 0; i < n; i++) {
+      const size = rnd() * 10;
+      const price = 3 * size + rnd() * 40;
+      lines.push([size.toFixed(3), rnd().toFixed(4), (price + (rnd() - 0.5) * 0.02).toFixed(3), price.toFixed(3)].join(","));
+    }
+    return lines.join("\n");
+  }
+
+  it("finds a column that restates a numeric target, by out-of-fold R squared, and leaves unrelated columns near 0", () => {
+    const r = check(numeric(800), "price");
+    const by = (c: string) => r.leakageScores.find((s) => s.column === c)!;
+    expect(by("total").probeR2).toBeGreaterThan(0.99);
+    expect(by("total").flagged).toBe(true);
+    expect(Math.abs(by("noise").probeR2)).toBeLessThan(0.05);
+    // size explains 3^2 x 100/12 = 75 of a variance of 75 + 1600/12 = 208.3: R squared about 0.36.
+    expect(by("size").probeR2).toBeGreaterThan(0.28);
+    expect(by("size").probeR2).toBeLessThan(0.44);
+    expect(by("size").flagged).toBe(false);
+    expect(r.leakageScores.every((s) => Number.isNaN(s.probeAuc))).toBe(true);
+    const f = r.findings.find((x) => x.check === "single-feature-leakage" && x.column === "total")!;
+    expect(f.value).toMatch(/; linear probe out-of-fold R² 1\.00$/);
+    expect(f.method).toMatch(/Second measure: A linear regression on this column alone predicts the numeric target, scored by 5-fold cross-validation \(seed 42\) as out-of-fold R²; flagged at 0\.98 or more\./);
+    expect(r.checksRun).toContain("linear leakage probes");
+    expect(r.notChecked.some((s) => s.startsWith("Logistic leakage probes"))).toBe(false);
+    expect(toMarkdown(r)).toContain("| Column | Held-out accuracy | Majority baseline | Normalised gain | Probe R² (5-fold) | Flagged |");
+  });
+
+  it("gives the same scores on every run", () => {
+    const csv = numeric(300);
+    expect(check(csv, "price").leakageScores).toEqual(check(csv, "price").leakageScores);
   });
 });

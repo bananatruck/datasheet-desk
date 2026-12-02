@@ -191,9 +191,10 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     const s = singleFeatureScore(ctx, p);
     const gain = normalisedGain(s.accuracy, s.baseline);
     const probeAuc = probes.auc.get(p.name) ?? NaN;
+    const probeR2 = probes.r2.get(p.name) ?? NaN;
     const byLookup = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
-    const flagged = byLookup || aucReaches(probeAuc, THRESHOLDS.probeLeakAuc);
-    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, flagged });
+    const flagged = byLookup || aucReaches(probeAuc, THRESHOLDS.probeLeakAuc) || aucReaches(probeR2, THRESHOLDS.probeLeakR2);
+    scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, probeR2, flagged });
     if (flagged && !isReword) {
       findings.push({
         check: "single-feature-leakage",
@@ -204,7 +205,8 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         method: LEAK_METHOD + (probes.method ? ` Second measure: ${probes.method}` : ""),
         value:
           `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows` +
-          (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : ""),
+          (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : "") +
+          (Number.isFinite(probeR2) ? `; linear probe out-of-fold R² ${auc2(probeR2)}` : ""),
         evidence: [
           p.missing > 0 ? `${p.missing} missing cells in this column; whether a value is missing can itself carry the label` : `no missing cells`,
           `ask whether this column is known at prediction time, before the outcome happens`,

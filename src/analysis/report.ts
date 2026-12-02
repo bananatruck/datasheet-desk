@@ -58,6 +58,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
     scores.length > 0 ? "single-feature leakage" : null,
     scores.length > 0 && !target?.binned ? "rewording of the target" : null,
     scores.some((s) => Number.isFinite(s.probeAuc)) ? "logistic leakage probes" : null,
+    scores.some((s) => Number.isFinite(s.probeR2)) ? "linear leakage probes" : null,
     !tooFew ? "identifier-like columns" : null,
     "exact duplicates",
     "near duplicates",

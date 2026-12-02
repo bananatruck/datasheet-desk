@@ -73,6 +73,8 @@ export interface LeakageScore {
   gain: number;
   /** Out-of-fold AUC of the one-column logistic probe; NaN when the probe did not run on this column. */
   probeAuc: number;
+  /** Out-of-fold R squared of the one-column linear probe, for a numeric target; NaN otherwise. */
+  probeR2: number;
   flagged: boolean;
 }
 

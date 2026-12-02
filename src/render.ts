@@ -1,4 +1,4 @@
-import { scoreCells, SCORE_HEADERS } from "./analysis/scores.ts";
+import { probeColumnNote, scoreCells, scoreHeaders } from "./analysis/scores.ts";
 import { pct, severityCount, type Finding, type Report, type Section } from "./analysis/types.ts";
 
 type Child = Node | string | null | undefined | false;
@@ -80,7 +80,8 @@ function scoresView(r: Report): HTMLElement {
     el(
       "p",
       { class: "small" },
-      "Held-out accuracy of a lookup model that sees one column only, against always guessing the most common class. A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class (it is also 0 when that guess is already always right); it does not mean the column is useless to a full model. Probe AUC is the out-of-fold AUC of a logistic regression on the column alone (two-class targets only; n/a where it did not run).",
+      "Held-out accuracy of a lookup model that sees one column only, against always guessing the most common class. A gain of 0 means the column alone is no more accurate on held-out rows than always guessing the most common class (it is also 0 when that guess is already always right); it does not mean the column is useless to a full model. " +
+        probeColumnNote(r),
     ),
     el(
       "div",
@@ -88,7 +89,7 @@ function scoresView(r: Report): HTMLElement {
       el(
         "table",
         {},
-        el("thead", {}, el("tr", {}, ...SCORE_HEADERS.map((h) => el("th", { scope: "col" }, h)))),
+        el("thead", {}, el("tr", {}, ...scoreHeaders(r).map((h) => el("th", { scope: "col" }, h)))),
         el(
           "tbody",
           {},
