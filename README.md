@@ -11,7 +11,7 @@ Live site: https://bananatruck.github.io/datasheet-desk/ (deployed from `main` b
 Small machine-learning models are trained in your browser, inside the page's web worker, as diagnostic instruments:
 
 - Leakage probes: for a two-class target, a logistic regression on each column alone predicts the target, scored by out-of-fold AUC from 5-fold stratified cross-validation. A single column that separates the classes almost perfectly is the leakage signal.
-- Adversarial validation: when the file has its own split column, a logistic regression learns to tell test rows from training rows. A cross-validated AUC near 0.5 means the two sides look alike; a high AUC means the test rows are distinguishable, and the finding names the columns that drive it.
+- Adversarial validation: when the file has its own split column, a logistic regression learns to tell test rows from training rows. A cross-validated AUC near 0.5 means the two sides look alike; a high AUC means the test rows are distinguishable, and the finding names the columns that drive it, each with the out-of-fold AUC of a model on that column alone.
 
 The models are written from scratch in TypeScript (`src/analysis/model.ts`), with no library, and are fitted on the file you drop in; nothing leaves the tab.
 No language model is used anywhere.
@@ -67,7 +67,7 @@ Each check that could not run says so in the "Not checked" list, together with w
 
 - The probes are simple linear models: a logistic regression with a small L2 penalty, fitted by gradient descent that stops when no gradient component is above 0.0001, or after 150 steps. They only see a relationship that rises or falls steadily with a column's value: a numeric column whose target is 1 only inside a middle range scores near AUC 0.5 on the probe, and only the lookup model's bins catch it (a test pins this).
 - The models are fitted on at most 5,000 rows. Larger files use a seeded random sample, and the finding says how many rows of how many were used.
-- Numbers, dates and booleans are standardised with the mean and spread of the training folds, with missing cells set to the training mean and flagged by a 0/1 feature, so a held-out row affects neither its model nor its scaling. Text with at most 10 distinct values is one-hot encoded (the list of values is read from all sampled rows, which uses no label); text with more values, and constant columns, are not used.
+- Numbers, dates and booleans are standardised with the mean and spread of the training folds, with missing cells set to the training mean and flagged by a 0/1 feature, so a held-out row affects neither its model nor its scaling. Text with at most 10 distinct values is one-hot encoded (the list of values is read from all sampled rows, which uses no label), and the 0/1 inputs are scaled on the training folds in the same way; text with more values, and constant columns, are not used.
 - The leakage probes need a target with exactly two values and at least 10 rows of each; numeric and many-class targets rely on the lookup model alone.
 - Adversarial validation runs only when the file has its own split column, and needs at least 10 training and 10 test rows. The tool's own split is random, so its two sides look alike by construction.
 - A high adversarial AUC says the test rows differ from the training rows; it does not say which side is right, or that the difference matters for the model.
