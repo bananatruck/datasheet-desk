@@ -55,7 +55,7 @@ export function analyse(table: Table, targetIndex: number | null, opts: { fileNa
   notChecked.push(...ALWAYS_NOT_CHECKED);
 
   const checksRun = [
-    scores.length > 0 ? "single-feature leakage" : null,
+    scores.length > 0 && !leakSkipped ? "single-feature leakage" : null,
     scores.length > 0 && !target?.binned ? "rewording of the target" : null,
     scores.some((s) => Number.isFinite(s.probeAuc)) ? "logistic leakage probes" : null,
     scores.some((s) => Number.isFinite(s.probeR2)) ? "linear leakage probes" : null,

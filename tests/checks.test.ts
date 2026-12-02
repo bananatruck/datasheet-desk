@@ -129,12 +129,30 @@ describe("label leakage", () => {
     expect(check("a,b\n1,2\n", "b").rows).toBe(1);
   });
 
-  it("says leakage was not checked when no held-out row has a target", () => {
+  it("says the lookup model was not scored when no held-out row has a target", () => {
     const rows = Array.from({ length: 22 }, (_, i) => (i < 20 ? `${i},${i % 2},train` : `${i},,test`));
     const r = check(["x,y,split", ...rows].join("\n"), "y");
-    expect(r.leakageScores).toEqual([]);
+    expect(r.leakageScores.every((s) => Number.isNaN(s.accuracy) && Number.isNaN(s.gain))).toBe(true);
     expect(r.checksRun).not.toContain("single-feature leakage");
-    expect(r.notChecked).toContain('Label leakage and rewording: no test row of the split has a value in "y" (or no training row does), so there is nothing to score held out.');
+    expect(r.notChecked.some((s) => s.startsWith('Single-column lookup model: no test row of the split has a value in "y"'))).toBe(true);
+  });
+
+  it("still checks rewording and runs the probes when only the lookup model lacks held-out labels", () => {
+    // 60 labelled training rows where "plan" rewords the target, then 10 test rows with no target.
+    const rows = Array.from({ length: 70 }, (_, i) =>
+      i < 60 ? `${i % 2 ? "gold" : "basic"},${(i * 7) % 13},${i % 2 ? "yes" : "no"},train` : `basic,${i % 13},,test`,
+    );
+    const r = check(["plan,noise,y,split", ...rows].join("\n"), "y");
+    expect(of(r, "target-rewording").map((f) => f.column)).toEqual(["plan"]);
+    expect(r.checksRun).toContain("rewording of the target");
+    expect(r.checksRun).toContain("logistic leakage probes");
+    expect(r.checksRun).not.toContain("single-feature leakage");
+    expect(r.notChecked).toContain('Single-column lookup model: no test row of the split has a value in "y" (or no training row does), so there is nothing to score held out; rewording and the probes, which do not need the split, still ran.');
+    const plan = r.leakageScores.find((s) => s.column === "plan")!;
+    expect(Number.isNaN(plan.accuracy)).toBe(true);
+    expect(plan.probeAuc).toBeGreaterThanOrEqual(0.98);
+    expect(plan.flagged).toBe(true);
+    expect(r.leakageScores[0]!.column).toBe("plan");
   });
 
   it("says what it skipped when there is no target", () => {
