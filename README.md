@@ -71,7 +71,7 @@ Each check that could not run says so in the "Not checked" list, together with w
 - The leakage probes need a target with exactly two values and at least 10 rows of each; numeric and many-class targets rely on the lookup model alone.
 - Adversarial validation runs only when the file has its own split column, and needs at least 10 training and 10 test rows. The tool's own split is random, so its two sides look alike by construction.
 - A high adversarial AUC says the test rows differ from the training rows; it does not say which side is right, or that the difference matters for the model.
-- AUCs are shown to two decimals. With a few hundred rows, an AUC within about 0.1 of 0.5 can arise by chance.
+- AUCs are shown to two decimals, and the thresholds are applied to that shown value. With a few hundred rows, an AUC within about 0.1 of 0.5 can arise by chance.
 
 ## Run it locally
 

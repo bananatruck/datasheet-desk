@@ -9,6 +9,12 @@ const K = THRESHOLDS.probeFolds;
 /** Model AUCs are shown to two decimals, no more. */
 export const auc2 = (x: number): string => (Number.isFinite(x) ? x.toFixed(2) : "n/a");
 
+/**
+ * True when an AUC reaches a threshold as shown: the decision uses the same two-decimal value the page prints,
+ * so a finding that reads "AUC 0.70" is never judged to be below a threshold of 0.7. A missing AUC reaches nothing.
+ */
+export const aucReaches = (x: number, threshold: number): boolean => Number.isFinite(x) && Number(x.toFixed(2)) >= threshold;
+
 /** Rows for a probe: at most probeMaxRows of the given rows, a seeded random sample when there are more. */
 export function probeRows(candidates: number[]): { rows: Int32Array; sampled: boolean } {
   const pick = sampleRows(candidates.length, THRESHOLDS.probeMaxRows, THRESHOLDS.probeSeed);
@@ -72,7 +78,7 @@ export function adversarialValidation(ctx: Context): AdversarialResult {
   const score = crossValidatedAuc(all, y, folds, K);
   single.sort((a, b) => b.auc - a.auc);
   const tests = y.reduce((a, v) => a + v, 0);
-  const shifted = score >= THRESHOLDS.adversarialWarnAuc;
+  const shifted = aucReaches(score, THRESHOLDS.adversarialWarnAuc);
   return {
     skipped: null,
     finding: {

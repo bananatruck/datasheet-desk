@@ -2,7 +2,7 @@ import { binOf, quantileCuts } from "./stats.ts";
 import { THRESHOLDS } from "./thresholds.ts";
 import { fitsKind, type ColumnProfile } from "./profile.ts";
 import { MISSING } from "./values.ts";
-import { auc2, leakageProbes } from "./probes.ts";
+import { auc2, aucReaches, leakageProbes } from "./probes.ts";
 import { fmt, pct, type Context, type Finding, type LeakageScore } from "./types.ts";
 
 /**
@@ -192,7 +192,7 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     const gain = normalisedGain(s.accuracy, s.baseline);
     const probeAuc = probes.auc.get(p.name) ?? NaN;
     const byLookup = s.accuracy >= THRESHOLDS.leakageMinAccuracy && gain >= THRESHOLDS.leakageMinGain;
-    const flagged = byLookup || probeAuc >= THRESHOLDS.probeLeakAuc;
+    const flagged = byLookup || aucReaches(probeAuc, THRESHOLDS.probeLeakAuc);
     scores.push({ column: p.name, accuracy: s.accuracy, baseline: s.baseline, gain, probeAuc, flagged });
     if (flagged && !isReword) {
       findings.push({

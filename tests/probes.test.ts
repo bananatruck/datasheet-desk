@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { aucReaches } from "../src/analysis/probes.ts";
 import { analyse } from "../src/analysis/report.ts";
 import { seededRandom } from "../src/analysis/stats.ts";
 import { tableFromText } from "../src/analysis/table.ts";
@@ -150,5 +151,26 @@ describe("a leak that is not monotone", () => {
     expect(Math.abs(s.probeAuc - 0.5)).toBeLessThan(0.1);
     expect(s.accuracy).toBeGreaterThanOrEqual(0.95);
     expect(s.flagged).toBe(true);
+  });
+});
+
+describe("an AUC on the threshold", () => {
+  it("is judged on the two-decimal value the finding shows, so 'AUC 0.70' is never called below a 0.7 threshold", () => {
+    // Training x = 0..199, test x shifted so the out-of-fold AUC is just under 0.7 before rounding.
+    const lines = ["x,y,split"];
+    for (let i = 0; i < 200; i++) lines.push(`${i},${i % 2},train`);
+    for (let i = 0; i < 100; i++) lines.push(`${(i * 2 + 184 * 0.25 + 0.5).toFixed(3)},${i % 2},test`);
+    const f = shiftFinding(check(lines.join("\n"), "y"))!;
+    expect(f.value).toMatch(/^out-of-fold AUC 0\.70 /);
+    expect(f.severity).toBe("warning");
+    expect(f.title).toBe("A classifier can tell the test rows from the training rows (AUC 0.70)");
+  });
+});
+
+describe("aucReaches", () => {
+  it("compares the shown value with the threshold, and a missing AUC never reaches it", () => {
+    expect(aucReaches(0.9751, 0.98)).toBe(true);
+    expect(aucReaches(0.9749, 0.98)).toBe(false);
+    expect(aucReaches(NaN, 0.5)).toBe(false);
   });
 });
