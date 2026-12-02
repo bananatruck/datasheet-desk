@@ -43,7 +43,7 @@ Then it writes a short datasheet for the file (what it contains, how it was chec
 ## How we built it
 
 - TypeScript with no runtime dependencies, built with Vite into a static site for GitHub Pages.
-- An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,168 rows) and fails if any gap between animation frames exceeds 250 ms; the longest gap it measured was 17 ms.
+- An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,168 rows) and fails if any gap between animation frames exceeds 250 ms; in its runs on a shared 2-core machine the longest gap was between 17 and 67 ms.
 - The models are tested on synthetic data with a known answer: a planted leaking column is found, an unrelated column scores within 0.1 of AUC 0.5, a shifted test split is detected and a random one is not, and the AUC function matches hand-worked cases with ties.
 - Each check is a small module with unit tests (Vitest). A seeded generator writes the three sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, that the clean file has no problem and no warning, and that the shifted split sample gives exactly the adversarial validation warning.
 - GitHub Actions runs lint, type-check, unit tests, build and the headless Chromium browser test on every push.
@@ -70,7 +70,7 @@ Simple, stated methods go a long way: a one-column lookup model and a duplicate 
 - A genuinely strong feature is also flagged as single-feature leakage; the finding asks whether the column is known at prediction time.
 - Leakage through two columns together, and leakage that needs domain knowledge, are not found.
 - UTF-8 text files only; the whole file is held in the browser's memory. The models are fitted on at most 5,000 rows; the leakage probes need a two-class target, and adversarial validation needs a file with its own split column.
-- How the main feature was tested: 118 unit tests (Vitest) check the AUC against hand-worked cases with ties, the folds and the seeded sample, that a planted leaking column scores above 0.99 out of fold while a shuffled label stays within 0.08 of 0.5, that a shifted test split is detected and a random one is not, and that every planted problem in the samples is found with its exact count. A headless Chromium test of the production build (24 checks) presses all three sample buttons, checks the findings on screen, saves the datasheet, and reads a generated 50 MB file without blocking the page for 250 ms or more.
+- How the main feature was tested: 123 unit tests (Vitest) check the AUC against hand-worked cases with ties, the folds and the seeded sample, that a planted leaking column scores above 0.99 out of fold while a shuffled label stays within 0.08 of 0.5, that a shifted test split is detected and a random one is not, and that every planted problem in the samples is found with its exact count. A headless Chromium test of the production build (27 checks) presses all three sample buttons, checks the findings on screen, saves the datasheet, and reads a generated 50 MB file without blocking the page for 250 ms or more.
 
 ## How it was made
 
