@@ -207,6 +207,9 @@ describe("datasheet", () => {
     }
     expect(md).toContain("| a\\|b |");
     expect(md).toContain("Whether the labels are correct.");
+    expect(md).toContain("| Column | Held-out accuracy | Majority baseline | Normalised gain | Probe AUC (5-fold) | Flagged |");
+    expect(md).toMatch(/^\| a\\\|b \| [01]\.\d{3} \| [01]\.\d{3} \| -?\d\.\d{3} \| \d\.\d\d \| (yes|no) \|$/m);
+    expect(md).toMatch(/- Models: the leakage probes and adversarial validation are logistic regressions trained in the browser, scored by 5-fold stratified cross-validation \(seed 42\) on at most 5000 rows/);
     expect(md).not.toMatch(/\u2014/);
   });
 });
