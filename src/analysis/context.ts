@@ -68,10 +68,14 @@ export function makeSplit(table: Table, splitColumn: number | null): SplitInfo {
   };
 }
 
-const ID_NAME = /(^|[_\s.-])(id|uuid|guid)$|^(id|uuid|guid)([_\s.-]|$)|Id$|ID$/;
+// "id", "uuid" or "guid" as a separate word in any case (user_id, ID, UUID), or "Id"/"ID" ending a camel-case name
+// after a lower-case letter or digit (customerId, userID). Words that merely end in those letters (PAID, VALID) do not count.
+const ID_WORD = /(^|[_\s.-])(id|uuid|guid)$|^(id|uuid|guid)([_\s.-]|$)/i;
+const ID_CAMEL = /[a-z0-9](Id|ID)$/;
 
 export function isIdName(name: string): boolean {
-  return ID_NAME.test(name.trim());
+  const n = name.trim();
+  return ID_WORD.test(n) || ID_CAMEL.test(n);
 }
 
 /** Identifier-like columns: nearly every value distinct (text or integer columns), or an id-like name with many distinct values. */

@@ -57,6 +57,11 @@ describe("helpers", () => {
     expect(isIdName("customerId")).toBe(true);
     expect(isIdName("idea")).toBe(false);
     expect(isIdName("valid")).toBe(false);
+    expect(isIdName("VALID")).toBe(false);
+    expect(isIdName("PAID")).toBe(false);
+    expect(isIdName("customerID")).toBe(true);
+    expect(isIdName("User_ID")).toBe(true);
+    expect(isIdName("UUID")).toBe(true);
   });
 
   it("guesses the target by name, else the last column", () => {
