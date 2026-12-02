@@ -145,12 +145,24 @@ const LEAK_METHOD =
   `Numbers and dates with more than ${THRESHOLDS.leakageMaxExactValues} distinct values are cut into ${THRESHOLDS.leakageBins} quantile bins; every other value is its own key, and missing counts as a value. ` +
   `Flagged when held-out accuracy is at least ${THRESHOLDS.leakageMinAccuracy} and the normalised gain over always predicting the majority class is at least ${THRESHOLDS.leakageMinGain}.`;
 
-export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[]; probesSkipped: string | null } {
+export function leakageChecks(ctx: Context): { findings: Finding[]; scores: LeakageScore[]; probesSkipped: string | null; skipped: string | null } {
   const findings: Finding[] = [];
   const scores: LeakageScore[] = [];
   const t = ctx.target;
-  if (!t || t.labels.length < 2 || t.labels.length > THRESHOLDS.maxTargetClasses || ctx.table.rowCount < THRESHOLDS.minRowsForChecks || ctx.split.testRows === 0) {
-    return { findings, scores, probesSkipped: null };
+  if (!t || t.labels.length < 2 || t.labels.length > THRESHOLDS.maxTargetClasses || ctx.table.rowCount < THRESHOLDS.minRowsForChecks) {
+    return { findings, scores, probesSkipped: null, skipped: null };
+  }
+  // The lookup model needs labelled rows on both sides of the split; the reason is reported rather than a NaN score.
+  let labelledTest = 0;
+  let labelledTrain = 0;
+  for (let r = 0; r < ctx.table.rowCount; r++) {
+    if (t.codes[r]! < 0) continue;
+    if (ctx.split.isTest[r]) labelledTest++;
+    else labelledTrain++;
+  }
+  if (labelledTest === 0 || labelledTrain === 0) {
+    const skipped = `Label leakage and rewording: no test row of the split has a value in "${t.name}" (or no training row does), so there is nothing to score held out.`;
+    return { findings, scores, probesSkipped: null, skipped };
   }
   const probes = leakageProbes(ctx);
   for (const p of ctx.profiles) {
@@ -196,5 +208,5 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     }
   }
   scores.sort((a, b) => b.gain - a.gain || b.accuracy - a.accuracy);
-  return { findings, scores, probesSkipped: probes.skipped };
+  return { findings, scores, probesSkipped: probes.skipped, skipped: null };
 }

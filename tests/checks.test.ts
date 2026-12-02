@@ -112,6 +112,14 @@ describe("label leakage", () => {
     expect(check("a,b\n1,2\n", "b").rows).toBe(1);
   });
 
+  it("says leakage was not checked when no held-out row has a target", () => {
+    const rows = Array.from({ length: 22 }, (_, i) => (i < 20 ? `${i},${i % 2},train` : `${i},,test`));
+    const r = check(["x,y,split", ...rows].join("\n"), "y");
+    expect(r.leakageScores).toEqual([]);
+    expect(r.checksRun).not.toContain("single-feature leakage");
+    expect(r.notChecked).toContain('Label leakage and rewording: no test row of the split has a value in "y" (or no training row does), so there is nothing to score held out.');
+  });
+
   it("says what it skipped when there is no target", () => {
     const r = check("a,b\n1,2\n3,4\n", null);
     expect(r.leakageScores).toEqual([]);
