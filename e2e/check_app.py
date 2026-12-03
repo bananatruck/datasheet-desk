@@ -1,7 +1,8 @@
 """Browser test for the built site: python3 e2e/check_app.py [--large-mb 50]
 
 Serves dist/ under /datasheet-desk/, drives headless Chromium with Playwright, and checks:
-the three samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
+the landing page (its hero runs the leaky sample and pauses, its proofs fill in, its link opens the app, and under
+reduced motion its hero is a still), then in the app at /app/ the three samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
 and that a large generated file is parsed without blocking the page.
 Set CHROMIUM_PATH to use a specific Chromium build.
 """
@@ -52,6 +53,62 @@ def counts(page):
     return page.locator(".counts").inner_text().replace("\n", " ")
 
 
+def check_landing(browser, url):
+    """The landing page at the site's root. Returns the hero's large reading, to compare with the app's."""
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.goto(url)
+    check(page.title().startswith("Datasheet Desk"), "landing page loads")
+    page.wait_for_selector("#demo-result .counts", timeout=30000)
+    c = page.locator("#demo-result .counts").inner_text().replace("\n", " ")
+    check("4 problems" in c and "9 warnings" in c, f"landing hero runs the leaky sample in the page ({c})")
+    number = page.locator("#demo-result .readout .num").inner_text()
+    title = page.locator("#demo-result .finding .title").inner_text()
+    check(page.locator("#demo-result .readout .scale").count() == 1 and '"cancellation_date"' in title, f"landing hero shows the first finding's reading on its scale ({number}, {title})")
+    check("Sample data: a synthetic customer churn file" in page.locator("#demo-note").inner_text(), "landing hero says its data is a synthetic sample")
+    check("Your file stays in this tab" in page.locator("main").inner_text(), "landing page promises the file stays in the tab")
+    toggle = page.locator("#demo-toggle")
+    check(toggle.is_visible() and toggle.inner_text() == "Pause the walkthrough", "landing hero has a pause control")
+    toggle.click()
+    check(toggle.inner_text() == "Play the walkthrough", "the pause control pauses the walkthrough")
+    # Unpaused, the walkthrough leaves its result after 7 s; paused, it must still show it.
+    page.wait_for_timeout(8500)
+    check(page.locator("#demo-result").get_attribute("data-state") == "result", "a paused walkthrough holds still")
+    toggle.click()
+    page.wait_for_function("document.querySelector('#demo-result').dataset.state === 'idle'", timeout=15000)
+    check(True, "a resumed walkthrough loops to its start")
+    check(page.locator("[data-threshold]").first.inner_text() != "", "landing limits are filled from the thresholds")
+    page.locator("#proof-shift").scroll_into_view_if_needed()
+    page.wait_for_selector("#proof-shift .finding", timeout=30000)
+    text = page.locator("#proof-shift").inner_text()
+    check("A classifier can tell the test rows from the training rows" in text and '"signup_date" alone' in text, "landing proof runs the shifted split sample")
+    check(page.locator("#proof-sheet").inner_text().startswith("# Datasheet: churn-leaky.csv"), "landing proof shows the leaky sample's datasheet")
+    notices = page.request.get(url + "third-party-notices.txt")
+    check(notices.ok and "SIL Open Font License" in notices.text(), "third-party notices are served")
+    page.set_viewport_size({"width": 390, "height": 844})
+    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    check(overflow <= 0, f"landing page: no horizontal scroll at 390 px (overflow {overflow})")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.evaluate("window.scrollTo(0, 0)")
+    page.locator(".hero-right a", has_text="Open the app").click()
+    page.wait_for_url("**/datasheet-desk/app/")
+    check(page.get_by_role("button", name="Leaky sample").is_visible(), "the landing page's button opens the app")
+    check(not errors, f"landing page: no page errors ({errors[:3]})")
+    page.close()
+
+    still = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    still.goto(url)
+    still.wait_for_selector("#demo-result .counts", timeout=30000)
+    before = still.locator("#demo-result").inner_html()
+    still.wait_for_timeout(9000)
+    check(still.locator("#demo-toggle").is_hidden(), "reduced motion: no walkthrough to pause")
+    check(still.locator("#demo-result").inner_html() == before, "reduced motion: the hero is a still of the checked sample")
+    still.close()
+    return number
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--large-mb", type=float, default=50)
@@ -70,7 +127,9 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-            page.goto(url)
+            hero_number = check_landing(browser, url)
+
+            page.goto(url + "app/")
             check(page.title().startswith("Datasheet Desk"), "page loads")
 
             page.get_by_role("button", name="Leaky sample").click()
@@ -85,6 +144,8 @@ def main():
             check("Probe AUC (5-fold)" in scores, "score table has the probe AUC column")
             cell = probe_cell(page, "cancellation_date")
             check(cell == "0.99", f"score table shows the out-of-fold probe AUC of the leaking column ({cell})")
+            first = page.locator("#sections .finding .readout .num").first.inner_text()
+            check(first == hero_number, f"the landing hero's reading is the app's first reading ({hero_number} and {first})")
 
             with page.expect_download() as dl:
                 page.get_by_role("button", name="Save datasheet (.md)").click()
@@ -127,7 +188,7 @@ def main():
             check('"signup_date" alone: out-of-fold AUC 1.00' in text and '"monthly_spend" alone: out-of-fold AUC 0.72' in text, "shifted split sample: the drifting columns are named")
 
             page.evaluate(
-                """async () => { const text = await (await fetch('samples/churn-leaky.csv')).text();
+                """async () => { const text = await (await fetch('../samples/churn-leaky.csv')).text();
                 const dt = new DataTransfer(); dt.items.add(new File([text], 'dropped.csv', { type: 'text/csv' }));
                 document.querySelector('footer').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
             )
@@ -162,7 +223,7 @@ def main():
 
             long_name = "a" * 150 + ".csv"
             page.evaluate(
-                """async (name) => { const text = await (await fetch('samples/churn-clean.csv')).text();
+                """async (name) => { const text = await (await fetch('../samples/churn-clean.csv')).text();
                 const dt = new DataTransfer(); dt.items.add(new File([text], name, { type: 'text/csv' }));
                 document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }""",
                 long_name,

@@ -1,0 +1,81 @@
+/*
+ * The house tokens shared by the landing page and the app: warm neutrals, one violet accent, three typefaces.
+ * The accent is #7656fd rather than #7c5cff: white text on #7c5cff measures 4.35:1, below WCAG AA, and on #7656fd 4.65:1.
+ * tests/style.test.ts holds every text and focus colour here to its contrast ratio.
+ */
+:root {
+  --canvas: #efebe4;
+  --surface: #f7f5f0;
+  --subtle: #e5e0d7;
+  --ink: #151413;
+  --ink-2: #45413c;
+  --ink-3: #625d56;
+  --line: #d9d3c8;
+  --line-strong: #c3bcb0;
+  --accent: #7656fd;
+  --on-accent: #ffffff;
+  --accent-ink: #5b3fd9;
+  --accent-soft: #ebe6ff;
+  --accent-deep: #4f35c4;
+  --negative: #b91c1c;
+  --focus: #151413;
+  --display: "Space Grotesk", system-ui, sans-serif;
+  --text: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+  font-family: var(--text);
+  font-size: 100%;
+  color: var(--ink);
+  background: var(--canvas);
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+p { margin: 0 0 0.75em; }
+a { color: var(--accent-ink); text-underline-offset: 0.18em; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid #151413; outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 0.9em; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: -999px; z-index: 30; }
+.skip:focus { left: 12px; top: 12px; background: var(--surface); padding: 8px 12px; border-radius: 8px; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+
+/* The floating header: wordmark, three anchors, a quiet link and one filled button. */
+.topbar { position: sticky; top: 12px; z-index: 20; padding: 12px 20px 0; }
+.topbar-in { max-width: 1200px; height: 56px; margin: 0 auto; display: flex; align-items: center; gap: 24px; padding: 0 10px 0 20px; border-radius: 16px; background: rgb(239 235 228 / 0.85); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); }
+.wordmark { font-family: var(--display); font-weight: 500; font-size: 1.15rem; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.wordmark:hover { color: var(--ink); }
+.wordmark svg { flex: none; }
+.topbar nav { margin: 0 auto; }
+.anchors { display: flex; gap: 26px; margin: 0; padding: 0; list-style: none; }
+.anchors a, .quiet { color: var(--ink-2); text-decoration: none; font-size: 0.95rem; }
+.anchors a:hover, .quiet:hover { color: var(--ink); text-decoration: underline; }
+.topbar-end { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+nav + .topbar-end { margin-left: 0; }
+
+/* Buttons and pills */
+.btn { display: inline-flex; align-items: center; gap: 10px; font: inherit; font-weight: 600; font-size: 0.98rem; line-height: 1; padding: 13px 20px; border-radius: 999px; border: 1px solid transparent; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color 0.15s, color 0.15s, border-color 0.15s; }
+.btn.fill { background: var(--accent); color: var(--on-accent); }
+.btn.fill:hover { background: var(--accent-deep); color: var(--on-accent); }
+.btn.line { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.btn.line:hover { border-color: var(--ink); color: var(--ink); }
+.btn.small { padding: 10px 16px; font-size: 0.92rem; }
+.btn svg { flex: none; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 0.88rem; line-height: 1.3; }
+
+@media (max-width: 860px) {
+  .topbar nav { display: none; }
+  .topbar-end, nav + .topbar-end { margin-left: auto; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 0 18px; }
+  .topbar { padding: 8px 10px 0; top: 8px; }
+  .topbar-in { padding: 0 6px 0 14px; gap: 12px; }
+  .topbar-end { gap: 12px; }
+  .topbar .quiet { display: none; }
+}
+
+/* An element with the hidden attribute stays hidden, whatever display its class sets. */
+[hidden] { display: none !important; }
