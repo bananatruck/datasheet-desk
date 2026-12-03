@@ -172,6 +172,7 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
     else labelledTrain++;
   }
   const lookupRuns = labelledTest > 0 && labelledTrain > 0;
+  const lookupGap = labelledTest > 0 ? "no training row has a target" : labelledTrain > 0 ? "no held-out row has a target" : "no row has a target";
   const skipped = lookupRuns
     ? null
     : `Single-column lookup model: no test row of the split has a value in "${t.name}" (or no training row does), so there is nothing to score held out; rewording and the probes, which do not need the split, still ran.`;
@@ -213,7 +214,7 @@ export function leakageChecks(ctx: Context): { findings: Finding[]; scores: Leak
         value:
           (lookupRuns
             ? `held-out accuracy ${fmt(s.accuracy)} vs majority baseline ${fmt(s.baseline)} (normalised gain ${fmt(gain)}) on ${s.tested} held-out rows`
-            : `lookup model not scored (no held-out row has a target)`) +
+            : `lookup model not scored (${lookupGap})`) +
           (Number.isFinite(probeAuc) ? `; logistic probe out-of-fold AUC ${auc2(probeAuc)}` : "") +
           (Number.isFinite(probeR2) ? `; linear probe out-of-fold R² ${auc2(probeR2)}` : ""),
         evidence: [

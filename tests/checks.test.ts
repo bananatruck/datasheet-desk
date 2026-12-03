@@ -155,6 +155,15 @@ describe("label leakage", () => {
     expect(r.notChecked.some((s) => s.startsWith('Single-column lookup model: no test row of the split has a value in "y"'))).toBe(true);
   });
 
+  it("names the training side when only the training rows lack a target and a probe flags a column", () => {
+    // 10 training rows with no target, then 60 labelled test rows where "x" separates the classes by size.
+    const rows = Array.from({ length: 70 }, (_, i) => (i < 10 ? `${i},,train` : `${i % 2 ? 1000 + i : i},${i % 2 ? "yes" : "no"},test`));
+    const r = check(["x,y,split", ...rows].join("\n"), "y");
+    const [f] = of(r, "single-feature-leakage");
+    expect(f!.column).toBe("x");
+    expect(f!.value).toMatch(/^lookup model not scored \(no training row has a target\); logistic probe out-of-fold AUC /);
+  });
+
   it("still checks rewording and runs the probes when only the lookup model lacks held-out labels", () => {
     // 60 labelled training rows where "plan" rewords the target, then 10 test rows with no target.
     const rows = Array.from({ length: 70 }, (_, i) =>
