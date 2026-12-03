@@ -32,7 +32,7 @@ No outside data is used.
 ## Privacy
 
 The file is read by a web worker in the same tab.
-Nothing is uploaded; the site is static files on GitHub Pages and makes no request other than loading itself and, if you press a sample button, the sample file.
+Nothing is uploaded; the site is static files on GitHub Pages and makes no request other than loading itself (its fonts included) and, if you press a sample button, the sample file.
 
 ## What it checks
 
@@ -108,9 +108,24 @@ Set `CHROMIUM_PATH` to use a Chromium you already have.
 - `src/reading.ts`: picks the number shown large beside each finding, cut verbatim from the finding's measured value, and places a 0 to 1 fraction on its scale.
 - `.github/workflows/ci.yml` runs lint, type-check, unit tests, build and the browser test on every push.
 
+## Design
+
+The page uses one set of tokens (`src/theme.css`): warm neutral surfaces, Space Grotesk for headlines and readings, DM Sans for text and JetBrains Mono for file contents.
+The accent is violet `#7656fd`, adjusted from `#7c5cff` because white text on `#7c5cff` measures 4.35:1, below WCAG AA; on `#7656fd` it measures 4.65:1.
+Text links and readings use the darker `#5b3fd9` (5.6:1 on the page background); `tests/style.test.ts` checks every text and focus colour.
+
 ## Third-party parts
 
-The built site ships no third-party runtime library; it contains only this project's code and Vite's small module-preload helper.
+The built site ships no third-party runtime library; it contains this project's code, Vite's small module-preload helper, and three typefaces.
+
+Typefaces bundled into the site and served from it (no font CDN), Latin subset only, each under the SIL Open Font License 1.1; their full licences are in `public/third-party-notices.txt`:
+
+| Typeface | Package | Weights | Licence |
+|---|---|---|---|
+| Space Grotesk | @fontsource/space-grotesk | 500 | OFL-1.1 |
+| DM Sans | @fontsource/dm-sans | 400, 600 | OFL-1.1 |
+| JetBrains Mono | @fontsource/jetbrains-mono | 400 | OFL-1.1 |
+
 Development tools, none of which is redistributed in source form:
 
 | Package | Use | Licence |

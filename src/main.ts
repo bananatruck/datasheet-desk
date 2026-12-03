@@ -1,8 +1,10 @@
+import "./theme.ts";
 import "./style.css";
 import { toMarkdown } from "./analysis/datasheet.ts";
 import { severityCount, type Report } from "./analysis/types.ts";
 import type { FromWorker, ToWorker } from "./protocol.ts";
 import { el, renderSections, renderSummary } from "./render.ts";
+import { today } from "./today.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $<HTMLDivElement>("status");
@@ -18,11 +20,6 @@ const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "modu
 let latest = 0;
 type Request = ToWorker extends infer T ? (T extends unknown ? Omit<T, "id"> : never) : never;
 const send = (m: Request) => worker.postMessage({ ...m, id: ++latest } as ToWorker);
-// The user's local calendar day, so "dates after today" and the datasheet date match their clock.
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 let markdown = "";
 let currentName = "";
 
