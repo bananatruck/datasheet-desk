@@ -72,12 +72,15 @@ describe("text that is not UTF-8", () => {
 });
 
 describe("a file that is not text", () => {
-  async function errorFor(bytes: number[], name: string): Promise<FromWorker> {
+  async function errorForFile(file: Blob, name: string): Promise<FromWorker> {
     const posts: FromWorker[] = [];
+    await createSession((m) => posts.push(m))({ id: 3, type: "load", file, name, today });
+    return posts.at(-1)!;
+  }
+  async function errorFor(bytes: number[], name: string): Promise<FromWorker> {
     const body = new Uint8Array(600).map((_, i) => (i * 37) % 251);
     body.set(bytes, 0);
-    await createSession((m) => posts.push(m))({ id: 3, type: "load", file: new Blob([body]), name, today });
-    return posts.at(-1)!;
+    return errorForFile(new Blob([body]), name);
   }
 
   it("is refused with what it looks like and how to fix it, instead of being checked as garbled rows", async () => {
@@ -90,6 +93,15 @@ describe("a file that is not text", () => {
     expect(await errorFor([0x50, 0x41, 0x52, 0x31], "t.parquet")).toMatchObject({ type: "error", message: expect.stringContaining("a Parquet file") });
     expect(await errorFor([0x25, 0x50, 0x44, 0x46], "t.pdf")).toMatchObject({ type: "error", message: expect.stringContaining("a PDF") });
     expect(await errorFor([0x1f, 0x8b], "t.csv.gz")).toMatchObject({ type: "error", message: expect.stringContaining("a gzip-compressed file") });
+  });
+
+  it("reads a CSV whose first header is PAR1, and refuses a Parquet file by the magic number at both ends", async () => {
+    const posts: FromWorker[] = [];
+    await createSession((m) => posts.push(m))({ id: 5, type: "load", file: new Blob(["PAR1,value\n1,2\n"]), name: "p.csv", today });
+    expect(posts.some((m) => m.type === "error")).toBe(false);
+    // Parquet starts and ends with PAR1; the footer before the final magic is binary, and the pages need not hold a zero byte.
+    const framed = new TextEncoder().encode("PAR1" + "x".repeat(5000) + "\u0015\u0004PAR1");
+    expect(await errorForFile(new Blob([framed]), "t.parquet")).toMatchObject({ type: "error", message: expect.stringContaining("a Parquet file") });
   });
 
   it("names UTF-16 text, which spreadsheet programs write as Unicode text, and asks for UTF-8", async () => {

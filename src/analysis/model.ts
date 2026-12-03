@@ -288,11 +288,31 @@ export function fitLinear(X: Float64Array[], y: ArrayLike<number>, train: ArrayL
 }
 
 /**
+ * Shifts and scales a finite target to mean 0 and standard deviation 1, working in units of its largest magnitude so
+ * that sums stay finite near 1e308 and squared deviations do not underflow near 1e-300. The linear fit and R squared
+ * are unchanged by an affine change of the target's units, so scoring the standardised target gives the same R squared.
+ */
+function standardiseTarget(y: Float64Array): Float64Array {
+  let unit = 0;
+  for (const v of y) unit = Math.max(unit, Math.abs(v));
+  if (!(unit > 0)) return Float64Array.from(y);
+  const u = Float64Array.from(y, (v) => v / unit);
+  let mean = 0;
+  for (const v of u) mean += v;
+  mean /= u.length;
+  let ss = 0;
+  for (const v of u) ss += (v - mean) ** 2;
+  const sd = Math.sqrt(ss / u.length);
+  return u.map((v) => (sd > 0 ? (v - mean) / sd : v - mean));
+}
+
+/**
  * Out-of-fold R squared of a linear regression: for each fold, scale the features and fit on the other folds and
  * predict this fold's rows; then 1 minus the sum of squared out-of-fold errors over the sum of squares about the mean.
  * 0 means no better than predicting the mean; it can be below 0 when the model does worse than the mean.
  */
-export function crossValidatedR2(X: Float64Array[], y: Float64Array, folds: Uint8Array, k: number): number {
+export function crossValidatedR2(X: Float64Array[], target: Float64Array, folds: Uint8Array, k: number): number {
+  const y = standardiseTarget(target);
   const n = y.length;
   const train = new Uint8Array(n);
   let sse = 0;

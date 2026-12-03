@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stratifiedFolds } from "../src/analysis/folds.ts";
-import { crossValidatedAuc, encodeColumn, fitLogistic, predictLogit, scaleOnTraining } from "../src/analysis/model.ts";
+import { crossValidatedAuc, crossValidatedR2, encodeColumn, fitLogistic, predictLogit, scaleOnTraining } from "../src/analysis/model.ts";
 import { profileColumn } from "../src/analysis/profile.ts";
 import { seededRandom } from "../src/analysis/stats.ts";
 import { tableFromText } from "../src/analysis/table.ts";
@@ -116,5 +116,19 @@ describe("logistic regression", () => {
     expect(crossValidatedAuc([leak, noise], y, stratifiedFolds(y, 5, 1), 5)).toBeGreaterThan(0.99);
     // Tolerance 0.08 is more than four standard errors of an AUC on 1,000 rows with a 40/60 split.
     expect(Math.abs(crossValidatedAuc([leak, noise], shuffled, stratifiedFolds(shuffled, 5, 1), 5) - 0.5)).toBeLessThan(0.08);
+  });
+});
+
+describe("linear probe R squared", () => {
+  it("gives the same out-of-fold R squared for a target near the largest or smallest double as for ordinary values", () => {
+    // y = (1 + i / 1000) * scale against x = i: sums of y overflow near 1e308 and squares of deviations underflow
+    // near 1e-300, yet R squared does not depend on the target's units.
+    const n = 100;
+    const x = Float64Array.from({ length: n }, (_, i) => i);
+    const folds = Uint8Array.from({ length: n }, (_, i) => i % 5);
+    const r2 = (scale: number) => crossValidatedR2([x], Float64Array.from({ length: n }, (_, i) => (1 + i / 1000) * scale), folds, 5);
+    const ordinary = r2(1);
+    expect(ordinary).toBeGreaterThan(0.99);
+    for (const scale of [1e308 / 1.1, 1e200, 1e160, 1e-160, 1e-200, 1e-300]) expect(r2(scale)).toBeCloseTo(ordinary, 9);
   });
 });
