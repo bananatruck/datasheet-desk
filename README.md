@@ -105,6 +105,7 @@ Set `CHROMIUM_PATH` to use a Chromium you already have.
 - `src/analysis/`: one module per group of checks, a report type, and `datasheet.ts`, which turns a report into Markdown.
 - `src/analysis/auc.ts`, `folds.ts`, `model.ts` and `probes.ts`: the rank-based AUC, the seeded row sample and stratified folds, the logistic regression with its column encoding, and the two model checks.
 - `src/render.ts` and `src/main.ts`: the page, built with DOM calls only (cell text is never parsed as HTML).
+- `src/reading.ts`: picks the number shown large beside each finding, cut verbatim from the finding's measured value, and places a 0 to 1 fraction on its scale.
 - `.github/workflows/ci.yml` runs lint, type-check, unit tests, build and the browser test on every push.
 
 ## Third-party parts
