@@ -2,6 +2,19 @@
 
 Video: https://youtu.be/LAosLtkJyXs
 
+## The story
+
+Say Maya downloads a customer churn file for a class project.
+Her first model scores 99% on its test set, then fails on new customers.
+The usual check is the test score and a glance at the rows, which look fine.
+But the score comes from the same file, so when the file gives the answer away, the score is fooled too.
+Datasheet Desk checks the file, not the model: small models trained on the file itself measure leakage and drift before you train.
+In the synthetic leaky sample, `cancellation_date` is filled in only after a customer leaves, and a logistic regression on it alone reaches an out-of-fold AUC of 0.99.
+In the shifted split sample, a classifier fully separates test rows from training rows and names `signup_date` first.
+The clean sample gets no problems and no warnings.
+The probes are linear, so a target that is 1 only inside a middle range slips past them, and leakage through two columns together is not found.
+Next time Maya's score looks too good, she will know which column to ask about.
+
 ## Try it in two minutes
 
 Open https://bananatruck.github.io/datasheet-desk/ and press "Leaky sample".
