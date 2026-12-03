@@ -18,6 +18,9 @@ const SECTIONS: { id: Section; title: string; blurb: string }[] = [
   { id: "basics", title: "The basics that break models quietly", blurb: "Missing values, constant columns, mixed types, impossible values, class balance and dates." },
 ];
 
+/** The order in which the app lists the sections, and so the order of the findings on screen. */
+export const SECTION_ORDER: readonly Section[] = SECTIONS.map((s) => s.id);
+
 const LABEL: Record<Finding["severity"], string> = { problem: "Problem", warning: "Warning", note: "Note" };
 
 /**
@@ -45,7 +48,8 @@ function readoutView(f: Finding): HTMLElement {
   );
 }
 
-function findingView(f: Finding): HTMLElement {
+/** One finding as the app shows it: the reading first, then the severity and title, with method and evidence inside. */
+export function findingView(f: Finding): HTMLElement {
   const d = el(
     "details",
     { class: `finding ${f.severity}` },
@@ -74,18 +78,23 @@ function countView(text: string, severity: Finding["severity"]): HTMLElement {
   return el("span", { class: `count ${severity}${zero}` }, el("span", { class: "n" }, text.slice(0, space)), " ", el("span", { class: "w" }, text.slice(space + 1)));
 }
 
+/** The three counts of a report, each set large. */
+export function renderCounts(r: Report): HTMLElement {
+  return el(
+    "p",
+    { class: "counts" },
+    countView(severityCount(r, "problem"), "problem"),
+    countView(severityCount(r, "warning"), "warning"),
+    countView(severityCount(r, "note"), "note"),
+  );
+}
+
 export function renderSummary(r: Report, parseMs: number, checkMs: number, bytes: number): HTMLElement {
   const mb = bytes / (1024 * 1024);
   return el(
     "div",
     {},
-    el(
-      "p",
-      { class: "counts" },
-      countView(severityCount(r, "problem"), "problem"),
-      countView(severityCount(r, "warning"), "warning"),
-      countView(severityCount(r, "note"), "note"),
-    ),
+    renderCounts(r),
     el(
       "p",
       { class: "small" },

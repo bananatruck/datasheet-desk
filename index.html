@@ -3,89 +3,234 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Check a CSV file for label leakage, duplicates, train-test drift and quiet data problems before you train a model on it. Small models trained in your browser probe the file; nothing is uploaded." />
-    <title>Datasheet Desk - check a CSV before you train on it</title>
+    <meta name="description" content="Find the leak in your data before you train on it. Drop in a CSV and small models trained in your browser tab check whether any column gives the answer away. Nothing is uploaded." />
+    <title>Datasheet Desk - find the leak in your data before you train on it</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%237656fd'/%3E%3Cpath d='M3 11.5h10' stroke='%23ffffff' stroke-width='1.4'/%3E%3Cpath d='M10.5 4v7.5' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E" />
   </head>
-  <body>
+  <body class="landing">
     <a class="skip" href="#main">Skip to content</a>
     <header class="topbar">
       <div class="topbar-in">
         <a class="wordmark" href="./"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="4" fill="#7656fd"/><path d="M3 11.5h10" stroke="#fff" stroke-width="1.4"/><path d="M10.5 4v7.5" stroke="#fff" stroke-width="2"/></svg>Datasheet Desk</a>
+        <nav aria-label="On this page">
+          <ul class="anchors">
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#example">Example</a></li>
+            <li><a href="#limits">Limits</a></li>
+          </ul>
+        </nav>
         <div class="topbar-end">
-          <a class="quiet source" href="https://github.com/bananatruck/datasheet-desk">Source code (MIT)</a>
+          <a class="quiet" href="https://github.com/bananatruck/datasheet-desk">Source code</a>
+          <a class="btn fill small" href="app/">Open the app</a>
         </div>
       </div>
     </header>
-    <main id="main" class="wrap">
-      <section class="intro" aria-labelledby="intro-h">
-        <div class="pitch">
-          <h1 id="intro-h">Check a CSV before you train on it.</h1>
-          <p class="lede">Drop in the file you are about to train a model on. Each check reports a measured value and the method behind it, and the page writes a short datasheet to keep with the file.</p>
-          <p class="privacy"><strong>Your file stays in this tab.</strong> A web worker in your browser reads it and trains the small logistic and linear regression models that probe it for leakage and train-test drift; there is no server, no upload and no language model.</p>
+
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-h">
+        <div class="hero-left">
+          <p class="pill status-pill"><span class="dot" aria-hidden="true"></span>Runs in your browser tab</p>
+          <h1 id="hero-h">Find the leak in your data before you train on it</h1>
         </div>
-        <div class="bay">
-          <div id="drop" class="drop">
-            <p class="drop-line">Drop a CSV, TSV or semicolon-separated file here, or anywhere on the page.</p>
-            <label class="button primary" for="file">Choose a file<input id="file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" /></label>
-            <p class="small">UTF-8 text with a header row.</p>
+        <div class="hero-right">
+          <p>Drop in a CSV and small models, trained right here in the page, check whether any column gives the answer away.</p>
+          <p>Your file stays in this tab: no server, no upload, no account.</p>
+          <a class="btn fill" href="app/">Open the app <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        </div>
+        <ul class="tags" aria-label="What it checks">
+          <li>Label leakage</li>
+          <li>Copies across the split</li>
+          <li>Test rows from another time</li>
+          <li>Missing values</li>
+          <li>Mixed types</li>
+          <li>A datasheet in Markdown</li>
+        </ul>
+      </section>
+
+      <section class="art wrap" aria-label="The app, checking the synthetic leaky sample live in this tab">
+        <div class="paint-panel">
+          <svg class="paint" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="paint-base" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#e4ddff" />
+                <stop offset="0.45" stop-color="#b7a5ff" />
+                <stop offset="0.7" stop-color="#8f74ff" />
+                <stop offset="1" stop-color="#d9d0ff" />
+              </linearGradient>
+              <filter id="paint-brush" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency="0.0016 0.022" numOctaves="3" seed="23" result="noise" />
+                <feDisplacementMap in="SourceGraphic" in2="noise" scale="170" xChannelSelector="R" yChannelSelector="G" result="moved" />
+                <feGaussianBlur in="moved" stdDeviation="3" />
+              </filter>
+            </defs>
+            <rect width="1200" height="760" fill="url(#paint-base)" />
+            <g filter="url(#paint-brush)" transform="rotate(-24 600 380)">
+              <rect x="-300" y="40" width="1800" height="70" fill="#f1edff" opacity="0.85" />
+              <rect x="-300" y="150" width="1800" height="110" fill="#7656fd" opacity="0.55" />
+              <rect x="-300" y="300" width="1800" height="60" fill="#efeaff" opacity="0.8" />
+              <rect x="-300" y="390" width="1800" height="140" fill="#9c86ff" opacity="0.6" />
+              <rect x="-300" y="560" width="1800" height="50" fill="#f4f1ff" opacity="0.75" />
+              <rect x="-300" y="640" width="1800" height="120" fill="#6a4bea" opacity="0.45" />
+              <rect x="-300" y="790" width="1800" height="80" fill="#e6e0ff" opacity="0.8" />
+              <rect x="-300" y="-80" width="1800" height="90" fill="#8b70ff" opacity="0.5" />
+            </g>
+          </svg>
+          <div class="art-controls">
+            <button type="button" id="demo-toggle" class="pill demo-toggle" hidden>Pause the walkthrough</button>
           </div>
-          <div class="samples">
-            <p>No file to hand? Run a synthetic sample (customer churn, 2,000 base rows, generated by a seeded script in the repository):</p>
-            <div class="sample-buttons">
-              <button type="button" class="button" data-sample="churn-leaky.csv">Leaky sample</button>
-              <button type="button" class="button" data-sample="churn-clean.csv">Clean sample</button>
-              <button type="button" class="button" data-sample="churn-shifted.csv">Shifted split sample</button>
+          <figure class="window" id="demo">
+            <div class="window-bar">
+              <span class="window-name"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="4" fill="#7656fd"/><path d="M3 11.5h10" stroke="#fff" stroke-width="1.4"/><path d="M10.5 4v7.5" stroke="#fff" stroke-width="2"/></svg>Datasheet Desk</span>
+              <span class="window-file">Synthetic sample</span>
             </div>
-          </div>
-          <div id="status" class="status" role="status" aria-live="polite"></div>
-          <progress id="progress" max="1" value="0" hidden aria-label="Progress"></progress>
+            <div class="window-body" inert>
+              <div class="demo-bay">
+                <p class="demo-drop">Drop a CSV here, or run a synthetic sample.</p>
+                <div class="sample-buttons">
+                  <span class="button" id="demo-press">Leaky sample</span>
+                  <span class="button">Clean sample</span>
+                  <span class="button">Shifted split sample</span>
+                </div>
+                <div id="demo-status" class="status"></div>
+                <progress id="demo-progress" max="1" value="0" hidden></progress>
+              </div>
+              <div class="demo-result" id="demo-result" data-state="idle"></div>
+            </div>
+            <figcaption class="window-note" id="demo-note">Sample data: a synthetic customer churn file generated by a seeded script in the repository, checked live in this tab when the page opened.</figcaption>
+          </figure>
         </div>
       </section>
-      <section id="results" class="results" hidden aria-labelledby="results-h">
-        <h2 id="results-h">What the checks found</h2>
-        <div id="summary" class="summary"></div>
-        <div class="controls">
-          <label for="target">Target column (what the model will predict)</label>
-          <select id="target"></select>
+
+      <section class="facts wrap" aria-label="What is true of every check">
+        <div class="fact">
+          <h2>Your file stays in this tab</h2>
+          <p>A web worker in your browser reads it. The site is static files: there is nothing to upload to.</p>
         </div>
-        <div id="sections"></div>
-        <section class="sheet" aria-labelledby="sheet-h">
-          <h2 id="sheet-h">Datasheet</h2>
-          <p>What the file contains, how it was checked, what was found and what was not checked, as Markdown.</p>
-          <div class="actions">
-            <button type="button" id="save" class="button primary">Save datasheet (.md)</button>
-            <button type="button" id="copy" class="button">Copy Markdown</button>
-            <span id="copied" class="small" role="status" aria-live="polite"></span>
-          </div>
-          <pre id="datasheet" class="datasheet" tabindex="0" aria-label="Datasheet Markdown"></pre>
-        </section>
+        <div class="fact">
+          <h2>No language model</h2>
+          <p>The models are small logistic and linear regressions, written from scratch in TypeScript and trained on your file.</p>
+        </div>
+        <div class="fact">
+          <h2>Every finding shows its working</h2>
+          <p>The measured value, the method, the threshold and the rows behind it sit next to each finding.</p>
+        </div>
+        <div class="fact">
+          <h2>Re-run every claim</h2>
+          <p><code>npm test</code> runs the unit tests and <code>python e2e/check_app.py</code> drives the built site in a browser.</p>
+        </div>
       </section>
-      <section class="about" aria-labelledby="about-h">
-        <h2 id="about-h" class="visually-hidden">About the measurements</h2>
-        <div>
-          <h3>How the readings are made</h3>
-          <p>Small machine-learning models are trained in this tab, on your file, as measuring instruments. For leakage, a logistic regression on each column alone predicts the target (a linear regression for a numeric target), scored out of fold by 5-fold cross-validation. When the file has its own split column, a logistic regression tries to tell test rows from training rows (adversarial validation). The models are written from scratch in TypeScript; no language model is used.</p>
+
+      <section id="how" class="how wrap" aria-labelledby="how-h">
+        <div class="section-head">
+          <h2 id="how-h">How it checks a file</h2>
+          <p>Plain counts catch the obvious problems. Small models trained on the file catch the quiet ones: a column that knows the answer, or test rows that do not look like the training rows.</p>
         </div>
-        <div>
-          <h3>What it cannot tell you</h3>
+        <div class="diagram">
+          <ol class="flow">
+            <li class="node">
+              <h3>Your CSV</h3>
+              <p>Dropped into the page and streamed through a parser in a web worker, so a large file does not freeze the tab.</p>
+            </li>
+            <li class="node split">
+              <div class="node ai">
+                <p class="pill ai-pill">Where the AI is</p>
+                <h3>Small models, trained on the file</h3>
+                <p>For each column, a logistic regression tries to predict the target from that column alone, scored on rows it never saw. With a split column, another one tries to tell test rows from training rows.</p>
+              </div>
+              <div class="node">
+                <h3>Plain checks</h3>
+                <p>Duplicates, copies across the split, missing values, mixed types, impossible values and dates.</p>
+              </div>
+            </li>
+            <li class="node">
+              <h3>Findings with their reading</h3>
+              <p>Each one leads with the number it measured, then the method and the rows behind it.</p>
+            </li>
+            <li class="node">
+              <h3>A datasheet</h3>
+              <p>What the file holds, how it was checked, what was found and what was not checked, as Markdown.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="proofs wrap" aria-label="The app at work on the synthetic samples">
+        <div class="proof">
+          <div class="proof-text">
+            <h2>Each finding leads with what it measured</h2>
+            <p>The number comes first. When it is a fraction, a needle shows where it sits on its scale, so you can see how close it comes to a perfect score.</p>
+            <p class="proof-src">Live, from the synthetic leaky sample.</p>
+          </div>
+          <div class="proof-live" id="proof-leak" aria-live="off"></div>
+        </div>
+        <div class="proof flip">
+          <div class="proof-text">
+            <h2>It notices when the test rows come from another time</h2>
+            <p>When a file carries its own split column, a classifier learns to tell test rows from training rows. If it can, the finding names the columns that give them away.</p>
+            <p class="proof-src">Live, from the synthetic shifted split sample, checked when this section comes into view.</p>
+          </div>
+          <div class="proof-live" id="proof-shift"></div>
+        </div>
+        <div class="proof">
+          <div class="proof-text">
+            <h2>A datasheet to keep with the file</h2>
+            <p>The page writes down what it checked and what it found, and what it did not check, so the next person does not have to guess.</p>
+            <p class="proof-src">Live, the start of the leaky sample's datasheet.</p>
+          </div>
+          <pre class="proof-live sheet-peek" id="proof-sheet" tabindex="0" aria-label="The start of the leaky sample's datasheet"></pre>
+        </div>
+      </section>
+
+      <section id="example" class="example wrap" aria-labelledby="example-h">
+        <div class="example-card">
+          <p class="pill scenario">A made-up scenario</p>
+          <h2 id="example-h">Maya's model looked too good</h2>
+          <ol class="story">
+            <li>Say Maya downloads a customer churn file for a class project. Her first model scores almost perfectly on its test set, then fails on new customers.</li>
+            <li>The usual check is the test score and a glance at the rows, which look fine. But the score comes from the same file, so when the file gives the answer away, the score is fooled too.</li>
+            <li>She drops the file into Datasheet Desk before she trains again. On the synthetic leaky sample, the first finding reads:</li>
+          </ol>
+          <div class="story-reading" id="story-reading" aria-live="off"></div>
+          <p class="story-end"><code>cancellation_date</code> is filled in only after a customer leaves. Next time Maya's score looks too good, she will know which column to ask about.</p>
+        </div>
+      </section>
+
+      <section id="limits" class="limits wrap" aria-labelledby="limits-h">
+        <div class="limits-main">
+          <h2 id="limits-h">What it cannot tell you</h2>
           <ul>
-            <li>A genuinely strong feature is flagged as leakage too; confirm the column is known at prediction time.</li>
+            <li>A genuinely strong feature is flagged as leakage too. The finding asks you to confirm the column is known at prediction time.</li>
             <li>Leakage through two columns together is not found.</li>
-            <li>The probes are linear: a column whose target is 1 only inside a middle range scores near AUC 0.5 on them, and only the lookup model's bins catch it.</li>
-            <li>The models see at most 5,000 rows. With a few hundred rows, an AUC within about 0.1 of 0.5 can arise by chance.</li>
-            <li>UTF-8 text only, and the whole file is held in the browser's memory.</li>
+            <li>The probes are linear. A column whose target is positive only inside a middle range of values slips past them; only the lookup model's bins catch it.</li>
+            <li>The models see at most <span data-threshold="probeMaxRows"></span> rows. A larger file is sampled, and the finding says how many rows were used.</li>
+            <li>UTF-8 text only, and the whole file is held in your browser's memory.</li>
+            <li>A finding is a measurement or a heuristic, not a verdict.</li>
           </ul>
         </div>
-        <div>
-          <h3>How it was built</h3>
-          <p>Built by AI coding agents directed by the author, during the AI OpenBuild event window, with no pre-existing code. Every number on this page, the models' out-of-fold scores included, is computed in your browser by plain TypeScript. A finding is a measurement or a heuristic, not a verdict.</p>
+        <div class="limits-side">
+          <h2>Where the AI is, and how this was made</h2>
+          <p>The only models are the small logistic and linear regressions above, trained in your tab as measuring instruments. No language model runs on this page.</p>
+          <p>The project was built by AI coding agents directed by the author, during the AI OpenBuild event window, with no pre-existing code.</p>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="band-h">
+        <div class="wrap band-in">
+          <h2 id="band-h">Check the file before you trust the score</h2>
+          <a class="btn band-btn" href="app/">Open the app <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         </div>
       </section>
     </main>
-    <footer class="wrap site-footer">
-      <p>MIT licence. Thresholds and methods are stated next to each finding and printed in every datasheet. <a href="https://github.com/bananatruck/datasheet-desk">Source code</a></p>
+
+    <footer class="foot wrap">
+      <a class="wordmark" href="./">Datasheet Desk</a>
+      <ul>
+        <li><a href="https://github.com/bananatruck/datasheet-desk">Source code</a></li>
+        <li><a href="https://github.com/bananatruck/datasheet-desk#status">How it was made</a></li>
+        <li><a href="https://github.com/bananatruck/datasheet-desk/blob/main/LICENSE">MIT licence</a></li>
+        <li><a href="third-party-notices.txt">Third-party notices</a></li>
+      </ul>
     </footer>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/landing.ts"></script>
   </body>
 </html>

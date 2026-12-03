@@ -5,6 +5,7 @@ Drop the file into a browser tab and get the checks a careful reviewer would mak
 Every finding states its method and the measured value, and the page writes a short datasheet for the file that you can save as Markdown.
 
 Live site: https://bananatruck.github.io/datasheet-desk/ (deployed from `main` by `.github/workflows/pages.yml`).
+The site opens on a landing page whose hero runs the app on the leaky sample; the app itself is at https://bananatruck.github.io/datasheet-desk/app/.
 
 ## Where the AI is
 
@@ -19,7 +20,7 @@ The rest of the checks are plain computations: counts, a one-column lookup model
 
 ## Try it in two minutes
 
-1. Open the live site, or run it locally (below).
+1. Open the app at https://bananatruck.github.io/datasheet-desk/app/ (or press **Open the app** on the live site), or run it locally (below).
 2. Press **Leaky sample**. You should see 4 problems and 9 warnings, among them a column that is only filled in after a customer churns (held-out accuracy 0.998 on its own), a column that restates the target, and duplicate rows that land on both sides of a split.
 3. Open any finding to read its method and evidence (row numbers and example values).
 4. Press **Clean sample**. It has 0 problems and 0 warnings; the two notes describe the target's class balance and the date column.
@@ -32,7 +33,8 @@ No outside data is used.
 ## Privacy
 
 The file is read by a web worker in the same tab.
-Nothing is uploaded; the site is static files on GitHub Pages and makes no request other than loading itself (its fonts included) and, if you press a sample button, the sample file.
+Nothing is uploaded; the site is static files on GitHub Pages and makes no request other than loading itself (its fonts included) and the bundled sample files.
+The landing page fetches and checks the leaky and shifted split samples to show the app at work; in the app, a sample is fetched only when you press its button.
 
 ## What it checks
 
@@ -81,7 +83,7 @@ Requires Node.js 22.18 or later (the scripts are TypeScript run directly by Node
 
 ```sh
 npm ci
-npm run dev        # http://localhost:5173/datasheet-desk/
+npm run dev        # http://localhost:5173/datasheet-desk/ (the app is at /datasheet-desk/app/)
 npm test           # unit tests (Vitest)
 npm run lint && npm run typecheck
 npm run build      # static site in dist/
@@ -95,7 +97,7 @@ pip install playwright==1.63.0 && python -m playwright install chromium
 npm run build && python e2e/check_app.py --large-mb 50
 ```
 
-It serves `dist/` under `/datasheet-desk/`, runs the three samples (checking that the shifted split sample shows the adversarial validation warning and its columns), saves the datasheet, drops a file onto the page, drops a file whose own split has shifted test rows and checks that adversarial validation names the column, checks the layout at 390 pixels wide (including a 150-letter file name), then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
+It serves `dist/` under `/datasheet-desk/`, checks the landing page (its hero runs the leaky sample, pauses and resumes, matches the app's first reading, and is a still under reduced motion; its proofs fill in; its button opens the app), then in the app at `/app/` runs the three samples (checking that the shifted split sample shows the adversarial validation warning and its columns), saves the datasheet, drops a file onto the page, drops a file whose own split has shifted test rows and checks that adversarial validation names the column, checks the layout at 390 pixels wide (including a 150-letter file name), then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
 Set `CHROMIUM_PATH` to use a Chromium you already have.
 
 ## How it works
@@ -104,21 +106,25 @@ Set `CHROMIUM_PATH` to use a Chromium you already have.
 - `src/load.ts` and `src/worker.ts`: the worker streams the file through a UTF-8 decoder into the parser, builds columns, profiles each column once, and runs the checks; changing the target reruns only the checks.
 - `src/analysis/`: one module per group of checks, a report type, and `datasheet.ts`, which turns a report into Markdown.
 - `src/analysis/auc.ts`, `folds.ts`, `model.ts` and `probes.ts`: the rank-based AUC, the seeded row sample and stratified folds, the logistic regression with its column encoding, and the two model checks.
-- `src/render.ts` and `src/main.ts`: the page, built with DOM calls only (cell text is never parsed as HTML).
+- `app/index.html`, `src/render.ts` and `src/main.ts`: the app, built with DOM calls only (cell text is never parsed as HTML).
+- `index.html`, `src/landing.ts` and `src/showcase.ts`: the landing page. Its hero runs the app's own worker and components on the bundled leaky sample, so every number on the page comes from that run, the shifted split sample's run, or `thresholds.ts`; `tests/landing.test.ts` fails if a number is typed into the page.
+- `src/theme.ts` and `src/theme.css`: the shared tokens and the three self-hosted typefaces.
 - `src/reading.ts`: picks the number shown large beside each finding, cut verbatim from the finding's measured value, and places a 0 to 1 fraction on its scale.
 - `.github/workflows/ci.yml` runs lint, type-check, unit tests, build and the browser test on every push.
 
 ## Design
 
-The page uses one set of tokens (`src/theme.css`): warm neutral surfaces, Space Grotesk for headlines and readings, DM Sans for text and JetBrains Mono for file contents.
+The landing page and the app share one set of tokens (`src/theme.css`): warm neutral surfaces, Space Grotesk for headlines and readings, DM Sans for text and JetBrains Mono for file contents.
 The accent is violet `#7656fd`, adjusted from `#7c5cff` because white text on `#7c5cff` measures 4.35:1, below WCAG AA; on `#7656fd` it measures 4.65:1.
 Text links and readings use the darker `#5b3fd9` (5.6:1 on the page background); `tests/style.test.ts` checks every text and focus colour.
+The hero shows the real app, not a recording: it runs the bundled leaky sample in the page's web worker on a loop, with a control to pause it, and under reduced motion it checks the sample once and holds the result still.
+The painted panel behind it is an inline SVG (blurred bands of violet displaced by `feTurbulence` noise), with no image file.
 
 ## Third-party parts
 
 The built site ships no third-party runtime library; it contains this project's code, Vite's small module-preload helper, and three typefaces.
 
-Typefaces bundled into the site and served from it (no font CDN), Latin subset only, each under the SIL Open Font License 1.1; their full licences are in `public/third-party-notices.txt`:
+Typefaces bundled into the site and served from it (no font CDN), Latin subset only, each under the SIL Open Font License 1.1; their full licences are in `public/third-party-notices.txt`, linked from the landing page's footer:
 
 | Typeface | Package | Weights | Licence |
 |---|---|---|---|

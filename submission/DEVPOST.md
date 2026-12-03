@@ -17,7 +17,7 @@ Next time Maya's score looks too good, she will know which column to ask about.
 
 ## Try it in two minutes
 
-Open https://bananatruck.github.io/datasheet-desk/ and press "Leaky sample".
+Open https://bananatruck.github.io/datasheet-desk/app/ (or press "Open the app" on https://bananatruck.github.io/datasheet-desk/) and press "Leaky sample".
 You should see 4 problems and 9 warnings, each with its method and measured value.
 Then press "Clean sample": 0 problems and 0 warnings.
 Then press "Shifted split sample": a file with its own split column whose test rows come from a later period with higher prices. It shows 1 warning: a classifier tells the test rows from the training rows with out-of-fold AUC 1.00, and the finding names the columns that drive it.
@@ -55,7 +55,7 @@ Then it writes a short datasheet for the file (what it contains, how it was chec
 
 ## How we built it
 
-- TypeScript with no runtime dependencies (the only third-party files in the built site are three self-hosted fonts), built with Vite into a static site for GitHub Pages.
+- TypeScript with no runtime dependencies (the only third-party files in the built site are three self-hosted fonts), built with Vite into a static site for GitHub Pages: a landing page whose hero runs the app live on the leaky sample, and the app at /app/.
 - An incremental CSV parser feeds a web worker, so a 50 MB file is read without freezing the page. The repository's browser test generates a 50 MB file (870,168 rows) and fails if any gap between animation frames exceeds 250 ms; in its runs on a shared 2-core machine the longest gap was between 17 and 67 ms.
 - The models are tested on synthetic data with a known answer: a planted leaking column is found, an unrelated column scores within 0.1 of AUC 0.5, a shifted test split is detected and a random one is not, and the AUC function matches hand-worked cases with ties.
 - Each check is a small module with unit tests (Vitest). A seeded generator writes the three sample files, and the tests assert that the committed files match it, that every planted problem in the leaky file is found with the planted count, that the clean file has no problem and no warning, and that the shifted split sample gives exactly the adversarial validation warning.
@@ -83,7 +83,7 @@ Simple, stated methods go a long way: a one-column lookup model and a duplicate 
 - A genuinely strong feature is also flagged as single-feature leakage; the finding asks whether the column is known at prediction time.
 - Leakage through two columns together, and leakage that needs domain knowledge, are not found.
 - UTF-8 text files only; the whole file is held in the browser's memory. The models are fitted on at most 5,000 rows; the leakage probes need a target with at most 20 classes or a numeric one, and adversarial validation needs a file with its own split column.
-- How the main feature was tested: 141 unit tests (Vitest) check the AUC against hand-worked cases with ties, the folds and the seeded sample, that a planted leaking column scores above 0.99 out of fold while a shuffled label stays within 0.08 of 0.5, that a shifted test split is detected and a random one is not, and that every planted problem in the samples is found with its exact count. A headless Chromium test of the production build (30 checks) presses all three sample buttons, checks the findings on screen, saves the datasheet, and reads a generated 50 MB file without blocking the page for 250 ms or more.
+- How the main feature was tested: 156 unit tests (Vitest) check the AUC against hand-worked cases with ties, the folds and the seeded sample, that a planted leaking column scores above 0.99 out of fold while a shuffled label stays within 0.08 of 0.5, that a shifted test split is detected and a random one is not, and that every planted problem in the samples is found with its exact count. A headless Chromium test of the production build (49 checks) checks the landing page's live hero and its pause control, presses all three sample buttons in the app, checks the findings on screen, saves the datasheet, and reads a generated 50 MB file without blocking the page for 250 ms or more.
 
 ## How it was made
 

@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-// The tokens live in theme.css; the app (style.css) draws with them.
+// The tokens live in theme.css; the app (style.css) and the landing page (landing.css) draw with them.
 const theme = read("theme.css");
-const css = [theme, read("style.css")].join("\n");
+const css = [theme, read("style.css"), read("landing.css")].join("\n");
 
 /** WCAG 2 contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -30,6 +30,11 @@ describe("focus indicator", () => {
       for (const bg of [...backgrounds, "subtle"]) expect(contrast(ring, variable(bg))).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it("is white on the accent band, and contrasts at least 3:1 with it", () => {
+    expect(css).toMatch(/\.band :focus-visible \{ outline-color: #ffffff; \}/);
+    expect(contrast("#ffffff", variable("accent"))).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe("text colours", () => {
@@ -43,7 +48,7 @@ describe("text colours", () => {
     for (const text of ["ink", "ink-2"]) for (const bg of ["canvas", "surface"]) expect(contrast(variable(text), variable(bg))).toBeGreaterThanOrEqual(7);
   });
 
-  it("on the accent (filled buttons) contrast at least 4.5:1 with it", () => {
+  it("on the accent (filled buttons, the band, the AI tag) contrast at least 4.5:1 with it", () => {
     expect(contrast(variable("on-accent"), variable("accent"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(variable("on-accent"), variable("accent-deep"))).toBeGreaterThanOrEqual(4.5);
   });
