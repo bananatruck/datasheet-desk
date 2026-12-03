@@ -1,5 +1,6 @@
 import { probeColumnNote, scoreCells, scoreHeaders } from "./analysis/scores.ts";
 import { pct, severityCount, type Finding, type Report, type Section } from "./analysis/types.ts";
+import { readingOf } from "./reading.ts";
 
 type Child = Node | string | null | undefined | false;
 
@@ -19,17 +20,58 @@ const SECTIONS: { id: Section; title: string; blurb: string }[] = [
 
 const LABEL: Record<Finding["severity"], string> = { problem: "Problem", warning: "Warning", note: "Note" };
 
+/**
+ * The reading beside a finding: the first number of its measured value, set large, with the quantity it measures, and
+ * a 0 to 1 scale with a needle when the number is such a fraction. Both are cut from the measured text itself.
+ */
+function readoutView(f: Finding): HTMLElement {
+  const r = readingOf(f.value);
+  if (!r) return el("span", { class: "readout" }, el("span", { class: "qty" }, f.value));
+  return el(
+    "span",
+    { class: "readout" },
+    el("span", { class: "num" }, r.number),
+    r.label ? el("span", { class: "qty" }, r.label) : null,
+    r.fraction === null
+      ? null
+      : el(
+          "span",
+          { class: "scale", "aria-hidden": "true", style: `--at: ${r.fraction}` },
+          el("span", { class: "tick", style: "--t: 0" }, "0"),
+          el("span", { class: "tick", style: "--t: 0.5" }, "0.5"),
+          el("span", { class: "tick", style: "--t: 1" }, "1"),
+          el("span", { class: "needle" }),
+        ),
+  );
+}
+
 function findingView(f: Finding): HTMLElement {
   const d = el(
     "details",
     { class: `finding ${f.severity}` },
-    el("summary", {}, el("span", { class: `badge ${f.severity}` }, LABEL[f.severity]), " ", el("span", { class: "title" }, f.title)),
-    el("p", {}, el("strong", {}, "Measured: "), f.value),
-    el("p", {}, el("strong", {}, "Method: "), f.method),
-    f.evidence.length ? el("ul", { class: "evidence" }, ...f.evidence.map((e) => el("li", {}, e))) : null,
+    el(
+      "summary",
+      {},
+      readoutView(f),
+      el("span", { class: "head" }, el("span", { class: `sev ${f.severity}` }, LABEL[f.severity]), " ", el("span", { class: "title" }, f.title)),
+    ),
+    el(
+      "div",
+      { class: "body" },
+      el("p", {}, el("strong", {}, "Measured: "), f.value),
+      el("p", {}, el("strong", {}, "Method: "), f.method),
+      f.evidence.length ? el("ul", { class: "evidence" }, ...f.evidence.map((e) => el("li", {}, e))) : null,
+    ),
   );
   if (f.severity === "problem") d.open = true;
   return d;
+}
+
+/** "4 problems" as a large count and its word, keeping the text "4 problems" for anyone reading it as text. */
+function countView(text: string, severity: Finding["severity"]): HTMLElement {
+  const space = text.indexOf(" ");
+  const zero = text.slice(0, space) === "0" ? " zero" : "";
+  return el("span", { class: `count ${severity}${zero}` }, el("span", { class: "n" }, text.slice(0, space)), " ", el("span", { class: "w" }, text.slice(space + 1)));
 }
 
 export function renderSummary(r: Report, parseMs: number, checkMs: number, bytes: number): HTMLElement {
@@ -40,9 +82,9 @@ export function renderSummary(r: Report, parseMs: number, checkMs: number, bytes
     el(
       "p",
       { class: "counts" },
-      el("span", { class: "count problem" }, severityCount(r, "problem")),
-      el("span", { class: "count warning" }, severityCount(r, "warning")),
-      el("span", { class: "count note" }, severityCount(r, "note")),
+      countView(severityCount(r, "problem"), "problem"),
+      countView(severityCount(r, "warning"), "warning"),
+      countView(severityCount(r, "note"), "note"),
     ),
     el(
       "p",

@@ -27,3 +27,15 @@ describe("focus indicator", () => {
     }
   });
 });
+
+describe("text colours", () => {
+  it("contrast at least 4.5:1 (WCAG AA) with the bench and the plate they sit on", () => {
+    for (const text of ["ink", "muted", "measured", "signal"]) {
+      for (const bg of ["bg", "panel", "note-bg"]) expect(contrast(variable(text), variable(bg))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keep body and secondary text at 7:1 (AAA) on the bench and the plate", () => {
+    for (const text of ["ink", "muted"]) for (const bg of ["bg", "panel"]) expect(contrast(variable(text), variable(bg))).toBeGreaterThanOrEqual(7);
+  });
+});
