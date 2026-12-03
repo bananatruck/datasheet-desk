@@ -306,6 +306,16 @@ describe("basics", () => {
     expect(of(r, "date-random-split")).toEqual([]);
   });
 
+  it("says the quarters overlap, not that every row shares one date, when one busy date spans both quarter boundaries", () => {
+    // 100 dated rows split 10 / 80 / 10 over three dates: both quarter boundaries fall on the middle date.
+    const date = (i: number) => (i < 10 ? "2024-01-01" : i < 90 ? "2024-02-01" : "2024-03-01");
+    const r = check(csvOf(["d", "y"], 100, (i) => [date(i), i % 2]), "y");
+    expect(of(r, "date-random-split")).toEqual([]);
+    expect(r.notChecked.filter((s) => s.startsWith("Dates and random splits:"))).toEqual([
+      'Dates and random splits: "d" was not compared, because the rows on one date reach into both the earliest and the latest quarter, so the two groups would share rows and cannot be compared.',
+    ]);
+  });
+
   it("names every date column it could not compare and why, and lists the date check as run only when one was compared", () => {
     // "same" has one date; "few" has 30 dated rows; "flat" has one target value on its dated rows; "d" is compared.
     const csv = csvOf(["same", "few", "flat", "d", "y"], 200, (i) => [

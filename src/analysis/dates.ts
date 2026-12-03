@@ -44,7 +44,13 @@ export function dateChecks(ctx: Context): { findings: Finding[]; compared: numbe
     let lateStart = rows.length - q;
     while (lateStart > 0 && ts(lateStart - 1) === ts(rows.length - q)) lateStart--;
     if (earlyEnd > lateStart) {
-      notCompared(p.name, "every row with a date and a target shares one date, so the earliest and latest quarters cannot be told apart");
+      // Either every row has one date, or one date's rows straddle both quarter boundaries (10 / 80 / 10 over three dates).
+      notCompared(
+        p.name,
+        ts(0) === ts(rows.length - 1)
+          ? "every row with a date and a target shares one date, so the earliest and latest quarters cannot be told apart"
+          : "the rows on one date reach into both the earliest and the latest quarter, so the two groups would share rows and cannot be compared",
+      );
       continue;
     }
     const C = t.labels.length;
