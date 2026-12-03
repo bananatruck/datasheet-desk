@@ -26,8 +26,9 @@ const today = () => {
 let markdown = "";
 let currentName = "";
 
-function setBusy(text: string, value: number | null): void {
+function setBusy(text: string, value: number | null, error = false): void {
   status.textContent = text;
+  status.classList.toggle("error", error);
   progress.hidden = value === null;
   if (value !== null) progress.value = value;
   document.body.classList.toggle("busy", value !== null);
@@ -56,7 +57,13 @@ function showReport(report: Report, header: string[], target: number | null, par
   datasheet.textContent = markdown;
   // A "Copied." message describes the datasheet that was copied, not this one.
   $("copied").textContent = "";
+  const wasHidden = results.hidden;
   results.hidden = false;
+  // On a small screen the results start below the fold; bring a new file's results into view so the reading is seen.
+  if (wasHidden && results.getBoundingClientRect().top > window.innerHeight * 0.6) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    status.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  }
   setBusy(`Checked ${report.fileName}: ${severityCount(report, "problem")}, ${severityCount(report, "warning")}.`, null);
 }
 
@@ -71,10 +78,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   } else if (m.type === "report") {
     showReport(m.report, m.header, m.target, m.parseMs, m.checkMs, m.bytes);
   } else {
-    setBusy(`Could not check the file: ${m.message}`, null);
+    setBusy(`Could not check the file: ${m.message}`, null, true);
   }
 };
-worker.onerror = (e) => setBusy(`The checker stopped: ${e.message}`, null);
+worker.onerror = (e) => setBusy(`The checker stopped: ${e.message}`, null, true);
 
 fileInput.addEventListener("change", () => {
   const f = fileInput.files?.[0];
@@ -110,7 +117,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-sample
       const blob = await res.blob();
       if (mine === latest) load(blob, name);
     } catch (err) {
-      if (mine === latest) setBusy(`Could not load the sample: ${err instanceof Error ? err.message : String(err)}`, null);
+      if (mine === latest) setBusy(`Could not load the sample: ${err instanceof Error ? err.message : String(err)}`, null, true);
     }
   });
 }
