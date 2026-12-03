@@ -1,6 +1,6 @@
 /*
  * The landing page: a split hero, the live app in a window on a painted violet panel, then facts, a diagram,
- * live proofs, Maya's scenario, the limits and one saturated band. Shares every token with the app (theme.css).
+ * live proofs, Nora's scenario, the limits and one saturated band. Shares every token with the app (theme.css).
  */
 .landing main > section { scroll-margin-top: 96px; }
 
@@ -87,7 +87,7 @@
 .proof-live .finding .body { margin-left: calc(12rem + 28px); }
 .sheet-peek { margin: 0; padding: 24px 28px; font-family: var(--mono); font-size: 0.78rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 380px; overflow: auto; color: var(--ink-2); }
 
-/* Maya's scenario */
+/* Nora's scenario */
 .example-card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 56px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 56px; }
 .example-card > .scenario, .example-card > h2 { grid-column: 1; }
 .scenario { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; margin: 0 0 18px; justify-self: start; }

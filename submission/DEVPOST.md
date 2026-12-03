@@ -1,10 +1,10 @@
 # Datasheet Desk - Devpost text
 
-Video: https://youtu.be/LAosLtkJyXs
+Video: https://youtu.be/RE7CDqKi9R0
 
 ## The story
 
-Say Maya downloads a customer churn file for a class project.
+Say Nora downloads a customer churn file for a class project.
 Her first model scores 99% on its test set, then fails on new customers.
 The usual check is the test score and a glance at the rows, which look fine.
 But the score comes from the same file, so when the file gives the answer away, the score is fooled too.
@@ -13,7 +13,7 @@ In the synthetic leaky sample, `cancellation_date` is filled in only after a cus
 In the shifted split sample, a classifier fully separates test rows from training rows and names `signup_date` first.
 The clean sample gets no problems and no warnings.
 The probes are linear, so a target that is 1 only inside a middle range slips past them, and leakage through two columns together is not found.
-Next time Maya's score looks too good, she will know which column to ask about.
+Next time Nora's score looks too good, she will know which column to ask about.
 
 ## Try it in two minutes
 
@@ -89,6 +89,7 @@ Simple, stated methods go a long way: a one-column lookup model and a duplicate 
 
 Built by AI coding agents directed by the author, Kesh, who chose the idea and the scope; all of it was written during the event window (first commit 2026-12-01), with no pre-existing code.
 Third-party components are development tools (Vite, Vitest, TypeScript, ESLint with typescript-eslint and globals, @types/node, Playwright for Python), all MIT or Apache-2.0, and three typefaces bundled into the site (Space Grotesk, DM Sans and JetBrains Mono, SIL Open Font License 1.1), all listed in the README; the built site ships no third-party runtime library.
+The demo video's narration voice is ElevenLabs text-to-speech, reading a script written for this project.
 
 ## What's next
 
