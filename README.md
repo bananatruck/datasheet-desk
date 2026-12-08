@@ -7,6 +7,10 @@ Every finding states its method and the measured value, and the page writes a sh
 Live site: https://bananatruck.github.io/datasheet-desk/ (deployed from `main` by `.github/workflows/pages.yml`).
 The site opens on a landing page whose hero runs the app on the leaky sample; the app itself is at https://bananatruck.github.io/datasheet-desk/app/.
 
+![The landing page: the headline "Find the leak in your data before you train on it" above the app run on the synthetic leaky sample, showing 4 problems, 9 warnings and 2 notes, and a cancellation_date column that alone reaches 0.998 held-out accuracy](docs/screenshots/landing-1440.jpg)
+
+The screenshot is the landing page from a local production build, 1440 pixels wide in Chromium with reduced motion on, so the hero shows the finished run.
+
 ## Where the AI is
 
 Small machine-learning models are trained in your browser, inside the page's web worker, as diagnostic instruments:
