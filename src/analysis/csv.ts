@@ -4,15 +4,21 @@
 export const DELIMITERS = [",", "\t", ";", "|"] as const;
 export type Delimiter = (typeof DELIMITERS)[number];
 
-/** Picks the delimiter that appears most often outside quotes in the first line. Ties and no match give a comma. */
-export function sniffDelimiter(sample: string): Delimiter {
+/**
+ * Scans the first line, skipping quoted text, and counts each delimiter there. complete is true when a line end outside
+ * quotes was reached, so the counts cover the whole first line.
+ */
+function scanFirstLine(sample: string): { delimiter: Delimiter; complete: boolean } {
   const counts = new Map<string, number>();
   let inQuotes = false;
+  let complete = false;
   for (let i = 0; i < sample.length; i++) {
     const c = sample[i]!;
     if (c === '"') inQuotes = !inQuotes;
-    else if (!inQuotes && (c === "\n" || c === "\r")) break;
-    else if (!inQuotes && (DELIMITERS as readonly string[]).includes(c)) counts.set(c, (counts.get(c) ?? 0) + 1);
+    else if (!inQuotes && (c === "\n" || c === "\r")) {
+      complete = true;
+      break;
+    } else if (!inQuotes && (DELIMITERS as readonly string[]).includes(c)) counts.set(c, (counts.get(c) ?? 0) + 1);
   }
   let best: Delimiter = ",";
   let bestCount = 0;
@@ -23,7 +29,12 @@ export function sniffDelimiter(sample: string): Delimiter {
       bestCount = n;
     }
   }
-  return best;
+  return { delimiter: best, complete };
+}
+
+/** Picks the delimiter that appears most often outside quotes in the first line. Ties and no match give a comma. */
+export function sniffDelimiter(sample: string): Delimiter {
+  return scanFirstLine(sample).delimiter;
 }
 
 export class CsvParser {
@@ -53,12 +64,14 @@ export class CsvParser {
       this.skipLeadingLf = false;
     }
     if (this.delimiter === null) {
-      // Wait for a whole first line (or 64 KiB) before choosing a delimiter.
-      if (!/[\r\n]/.test(text) && text.length < 65536) {
+      // Wait for a whole first line (or 64 KiB) before choosing a delimiter. A line break inside a quoted header name
+      // does not end the line, so the choice never depends on where the chunks happen to be cut.
+      const first = scanFirstLine(text);
+      if (!first.complete && text.length < 65536) {
         this.pending = text;
         return;
       }
-      this.delimiter = sniffDelimiter(text);
+      this.delimiter = first.delimiter;
     }
     this.pending = this.parse(text, false);
   }

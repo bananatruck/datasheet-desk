@@ -43,6 +43,15 @@ describe("csv parser", () => {
     for (const size of [1, 2, 3, 5, 7, 11, 64]) expect(chunked(text, size)).toEqual(whole);
   });
 
+  it("picks the same delimiter for every chunk size when a quoted header name holds a line break", () => {
+    // Spreadsheets export a header cell typed on two lines as a quoted field with a newline inside it.
+    const text = '"Monthly\nspend";plan;churned\r\n12,5;basic;0\r\n40;premium;1\r\n';
+    const whole = parseCsv(text);
+    expect(whole.delimiter).toBe(";");
+    expect(whole.rows[0]).toEqual(["Monthly\nspend", "plan", "churned"]);
+    for (const size of [1, 2, 3, 5, 8, 13]) expect(chunked(text, size)).toEqual(whole.rows);
+  });
+
   it("sniffs tab, semicolon and pipe delimiters", () => {
     expect(sniffDelimiter("a\tb\tc\n1\t2\t3")).toBe("\t");
     expect(sniffDelimiter("a;b;c\n")).toBe(";");
