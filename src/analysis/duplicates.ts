@@ -5,13 +5,13 @@ import { counted, fmt, pct, rowList, type Context, type Finding } from "./types.
 /** One cell of a row key: its length, then its text, so no cell content can shift the boundary between cells. */
 const part = (s: string): string => `${s.length}:${s}`;
 
-/** Exact key: the raw cells, each length-prefixed. */
-export function exactKeys(ctx: Context, skip: number | null = null): string[] {
+/** Exact key: the raw cells, each length-prefixed, leaving out the columns in skip. */
+export function exactKeys(ctx: Context, ...skip: (number | null)[]): string[] {
   const { columns, rowCount } = ctx.table;
   const keys: string[] = new Array(rowCount);
   for (let r = 0; r < rowCount; r++) {
     let k = "";
-    for (let c = 0; c < columns.length; c++) if (c !== skip) k += part(columns[c]![r]!);
+    for (let c = 0; c < columns.length; c++) if (!skip.includes(c)) k += part(columns[c]![r]!);
     keys[r] = k;
   }
   return keys;
@@ -101,7 +101,8 @@ export function duplicateChecks(ctx: Context): Finding[] {
   // Conflicting labels: same cells apart from the target, different target values.
   const t = ctx.target;
   if (t) {
-    const noTarget = exactKeys(ctx, t.index);
+    // The split column says where a row went, not what it holds, so a copy on the other side of the split still counts.
+    const noTarget = exactKeys(ctx, t.index, ctx.splitColumn);
     const seen = new Map<string, { row: number; y: number; conflict: boolean }>();
     let conflictRows = 0;
     const examples: string[] = [];
@@ -124,7 +125,10 @@ export function duplicateChecks(ctx: Context): Finding[] {
         section: "contamination",
         severity: "problem",
         title: `${counted(conflictRows, "row")} ${conflictRows === 1 ? "repeats" : "repeat"} another row with a different target`,
-        method: `Rows identical in every column except the target "${t.name}", where the target value differs from the first such row.`,
+        method:
+          `Rows identical in every column except the target "${t.name}"` +
+          (ctx.splitColumn !== null ? `, ignoring the split column,` : "") +
+          ` where the target value differs from the first such row.`,
         value: counted(conflictRows, "row"),
         evidence: examples,
       });

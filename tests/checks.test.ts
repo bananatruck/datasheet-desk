@@ -213,6 +213,15 @@ describe("contamination", () => {
     expect(of(r, "exact-duplicates")[0]!.value).toMatch(/^1 extra/);
   });
 
+  it("finds a row that repeats a row on the other side of the file's own split with a different target", () => {
+    // Exact copies already ignore the split column; a conflicting label across the split is the case that matters most.
+    const csv = ["x,z,y,split", "1,p,a,train", "2,q,b,train", "1,p,b,test", "3,r,b,test"].join("\n");
+    const r = check(csv, "y");
+    expect(of(r, "conflicting-labels")[0]?.value).toBe("1 row");
+    expect(of(r, "conflicting-labels")[0]?.evidence[0]).toMatch(/row 3 matches row 1 except the target/);
+    expect(of(r, "conflicting-labels")[0]?.method).toMatch(/ignoring the split column/);
+  });
+
   it("does not treat rows as copies when a cell holds the character used to join cells", () => {
     const csv = ["a,b,y", "p\u001fq,r,0", "p,q\u001fr,0"].join("\n");
     const r = check(csv, "y");
