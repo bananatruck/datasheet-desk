@@ -421,3 +421,13 @@ describe("numbers too large to store", () => {
     expect(f?.evidence.join(" ")).toMatch(/1e400/);
   });
 });
+
+describe("a numeric target with a number too large to store", () => {
+  it("leaves that cell out of the target's bins, as the linear probe does, so no bin runs to infinity", () => {
+    const r = check(csvOf(["x", "price"], 60, (i) => [i % 7, i === 5 ? "1e400" : i === 9 ? "-2E999" : i * 1.5]), "price");
+    expect(r.targetBinned).toBe(true);
+    expect(r.targetClasses.map((c) => c.label).join(" ")).not.toMatch(/Infinity/);
+    expect(r.targetClasses.reduce((a, c) => a + c.count, 0)).toBe(58);
+    expect(of(r, "impossible-values")[0]?.column).toBe("price");
+  });
+});

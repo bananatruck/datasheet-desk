@@ -115,14 +115,16 @@ export function encodeTarget(table: Table, p: ColumnProfile): TargetInfo {
   const col = table.columns[p.index]!;
   let missing = 0;
   if (p.kind === "number" && p.distinct > THRESHOLDS.maxCategoricalTargetValues) {
+    // A number too large to store (1e400) reads as infinity; like the linear probe, the bins leave it out as missing.
+    const usable = (r: number) => fitsKind("number", p.kinds[r]!) && Number.isFinite(p.nums[r]!);
     const vals: number[] = [];
-    for (let r = 0; r < n; r++) if (fitsKind("number", p.kinds[r]!)) vals.push(p.nums[r]!);
+    for (let r = 0; r < n; r++) if (usable(r)) vals.push(p.nums[r]!);
     const sorted = Float64Array.from(vals).sort();
     const cuts = quantileCuts(sorted, THRESHOLDS.regressionTargetBins);
     const edges = [sorted[0] ?? 0, ...cuts, sorted[sorted.length - 1] ?? 0];
     const labels = edges.slice(0, -1).map((lo, i) => `[${lo}, ${edges[i + 1]}${i === edges.length - 2 ? "]" : ")"}`);
     for (let r = 0; r < n; r++) {
-      if (fitsKind("number", p.kinds[r]!)) codes[r] = binOf(cuts, p.nums[r]!);
+      if (usable(r)) codes[r] = binOf(cuts, p.nums[r]!);
       else missing++;
     }
     return { index: p.index, name: p.name, codes, labels, binned: true, missing };
