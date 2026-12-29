@@ -6,7 +6,7 @@ import { tableFromText } from "../src/analysis/table.ts";
 import type { Finding } from "../src/analysis/types.ts";
 import { readingOf } from "../src/reading.ts";
 import { SAMPLE_FILES, generateSample, type SampleKind } from "../src/samples/generate.ts";
-import { datasheetStart, firstShown, shiftFinding, shownOrder } from "../src/showcase.ts";
+import { columnFindings, datasheetStart, firstShown, shiftFinding, shownOrder } from "../src/showcase.ts";
 
 function report(kind: SampleKind) {
   const table = tableFromText(generateSample(kind).csv);
@@ -62,5 +62,16 @@ describe("datasheetStart", () => {
     expect(md.startsWith(start)).toBe(true);
     expect(start.split("\n")).toHaveLength(6);
     expect(start.startsWith("# Datasheet: churn-leaky.csv")).toBe(true);
+  });
+});
+
+describe("the columns marked in the landing page's table", () => {
+  it("are the ones with a problem or warning, each with its first finding in the app's order", () => {
+    const marked = columnFindings(report("leaky"));
+    expect(marked.get("cancellation_date")?.check).toBe("single-feature-leakage");
+    expect(marked.get("churn_status")?.check).toBe("target-rewording");
+    expect(marked.get("country")?.check).toBe("constant-column");
+    expect(marked.has("plan")).toBe(false);
+    expect([...marked.values()].some((x) => x.severity === "note")).toBe(false);
   });
 });

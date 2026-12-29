@@ -6,11 +6,12 @@ export default defineConfig({
   build: {
     outDir: "dist",
     target: "es2022",
-    // Two pages: the landing page at the site's root, and the app at /app/.
+    // Three pages: the landing page at the root, the app at /app/ and the privacy page.
     rolldownOptions: {
       input: {
         main: fileURLToPath(new URL("index.html", import.meta.url)),
         app: fileURLToPath(new URL("app/index.html", import.meta.url)),
+        privacy: fileURLToPath(new URL("privacy/index.html", import.meta.url)),
       },
     },
   },

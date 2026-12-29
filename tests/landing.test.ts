@@ -26,10 +26,9 @@ describe("landing page copy", () => {
     expect(text).toContain("built by AI coding agents directed by the author");
   });
 
-  it("labels the hero's data as a synthetic sample and the worked example as a scenario", () => {
+  it("labels the hero's data as a synthetic sample", () => {
     const text = visibleText(html, true);
     expect(text).toContain("Sample data: a synthetic customer churn file");
-    expect(text).toContain("A made-up scenario");
   });
 
   it("links to the app in the header, the hero and the closing band", () => {

@@ -22,3 +22,10 @@ export function shiftFinding(r: Pick<Report, "findings">): Finding | null {
 export function datasheetStart(markdown: string, lines: number): string {
   return markdown.split("\n").slice(0, lines).join("\n");
 }
+
+/** For each column with a problem or a warning, the first such finding in the app's order. */
+export function columnFindings(r: Pick<Report, "findings">): Map<string, Finding> {
+  const marked = new Map<string, Finding>();
+  for (const f of shownOrder(r)) if (f.column && f.severity !== "note" && !marked.has(f.column)) marked.set(f.column, f);
+  return marked;
+}

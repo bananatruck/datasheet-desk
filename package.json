@@ -14,9 +14,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@fontsource/dm-sans": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/space-grotesk": "^5.3.0",
+    "@fontsource/commit-mono": "^6.0.1",
+    "@fontsource/hanken-grotesk": "^6.0.1",
     "@types/node": "^22.19.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",

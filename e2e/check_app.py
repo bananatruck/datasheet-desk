@@ -1,8 +1,8 @@
 """Browser test for the built site: python3 e2e/check_app.py [--large-mb 50]
 
 Serves dist/ under /datasheet-desk/, drives headless Chromium with Playwright, and checks:
-the landing page (its hero runs the leaky sample and pauses, its proofs fill in, its link opens the app, and under
-reduced motion its hero is a still), then in the app at /app/ the three samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
+the landing page (its table marks the leaky sample's columns, its proofs fill in, its link opens the app), the privacy
+page's promises (one host, nothing stored, files checked offline), then in the app at /app/ the three samples, changing the target, saving the datasheet, the layout at 1440 and 390 pixels wide,
 and that a large generated file is parsed without blocking the page.
 Set CHROMIUM_PATH to use a specific Chromium build.
 """
@@ -53,6 +53,39 @@ def counts(page):
     return page.locator(".counts").inner_text().replace("\n", " ")
 
 
+def stored(page):
+    """Everything this site has left in the browser."""
+    return page.evaluate(
+        """async () => ({ cookies: document.cookie, local: Object.keys(localStorage), session: Object.keys(sessionStorage),
+        databases: (await indexedDB.databases()).map((d) => d.name), caches: await caches.keys(),
+        workers: (await navigator.serviceWorker.getRegistrations()).length })"""
+    )
+
+
+def check_privacy(browser, url):
+    """Holds the privacy page to what the site does: one host, nothing stored, and files checked with the network off."""
+    context = browser.new_context()
+    hosts = set()
+    context.on("request", lambda r: hosts.add(r.url.split("/")[2]) if r.url.startswith("http") else None)
+    page = context.new_page()
+    page.goto(url)
+    page.wait_for_selector("#demo-result .finding", timeout=30000)
+    page.locator("#proof-shift").scroll_into_view_if_needed()
+    page.wait_for_selector("#proof-shift .finding", timeout=30000)
+    page.goto(url + "privacy/")
+    check("This site sets no cookies" in page.locator("main").inner_text(), "privacy page loads")
+    page.goto(url + "app/", wait_until="networkidle")
+    context.set_offline(True)
+    page.set_input_files("#file", str(ROOT / "public" / "samples" / "churn-leaky.csv"))
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('Checked churn-leaky.csv')", timeout=30000)
+    check("4 problems" in counts(page), "a file is checked with the network off once the app has loaded")
+    context.set_offline(False)
+    check(hosts == {url.split("/")[2]}, f"no request to any other host ({sorted(hosts)})")
+    left = stored(page)
+    check(not any(left.values()) and not context.cookies(), f"no cookie and nothing in browser storage ({left})")
+    context.close()
+
+
 def check_landing(browser, url):
     """The landing page at the site's root. Returns the hero's large reading, to compare with the app's."""
     page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -60,25 +93,20 @@ def check_landing(browser, url):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.goto(url)
-    check(page.title().startswith("Datasheet Desk"), "landing page loads")
-    page.wait_for_selector("#demo-result .counts", timeout=30000)
-    c = page.locator("#demo-result .counts").inner_text().replace("\n", " ")
-    check("4 problems" in c and "9 warnings" in c, f"landing hero runs the leaky sample in the page ({c})")
+    check("Datasheet Desk" in page.title(), "landing page loads")
+    page.wait_for_selector("#demo-result .finding", timeout=30000)
+    c = page.locator("#demo-status").inner_text()
+    check("4 problems" in c and "9 warnings" in c, f"landing hero checks the leaky sample in the page ({c})")
     number = page.locator("#demo-result .readout .num").inner_text()
     title = page.locator("#demo-result .finding .title").inner_text()
     check(page.locator("#demo-result .readout .scale").count() == 1 and '"cancellation_date"' in title, f"landing hero shows the first finding's reading on its scale ({number}, {title})")
     check("Sample data: a synthetic customer churn file" in page.locator("#demo-note").inner_text(), "landing hero says its data is a synthetic sample")
     check("Your file stays in this tab" in page.locator("main").inner_text(), "landing page promises the file stays in the tab")
-    toggle = page.locator("#demo-toggle")
-    check(toggle.is_visible() and toggle.inner_text() == "Pause the walkthrough", "landing hero has a pause control")
-    toggle.click()
-    check(toggle.inner_text() == "Play the walkthrough", "the pause control pauses the walkthrough")
-    # Unpaused, the walkthrough leaves its result after 7 s; paused, it must still show it.
-    page.wait_for_timeout(8500)
-    check(page.locator("#demo-result").get_attribute("data-state") == "result", "a paused walkthrough holds still")
-    toggle.click()
-    page.wait_for_function("document.querySelector('#demo-result').dataset.state === 'idle'", timeout=15000)
-    check(True, "a resumed walkthrough loops to its start")
+    first_row = (ROOT / "public" / "samples" / "churn-leaky.csv").read_text(encoding="utf-8").splitlines()[1].split(",")
+    check(page.locator("#demo-grid tbody tr").first.locator("td").all_inner_texts() == first_row, "landing table shows the file's own first row")
+    page.locator("#demo-grid button", has_text="country").focus()
+    page.keyboard.press("Enter")
+    check('"country" has the same value' in page.locator("#demo-result").inner_text(), "a marked column opens its finding from the keyboard")
     check(page.locator("[data-threshold]").first.inner_text() != "", "landing limits are filled from the thresholds")
     page.locator("#proof-shift").scroll_into_view_if_needed()
     page.wait_for_selector("#proof-shift .finding", timeout=30000)
@@ -87,25 +115,17 @@ def check_landing(browser, url):
     check(page.locator("#proof-sheet").inner_text().startswith("# Datasheet: churn-leaky.csv"), "landing proof shows the leaky sample's datasheet")
     notices = page.request.get(url + "third-party-notices.txt")
     check(notices.ok and "SIL Open Font License" in notices.text(), "third-party notices are served")
-    page.set_viewport_size({"width": 390, "height": 844})
-    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-    check(overflow <= 0, f"landing page: no horizontal scroll at 390 px (overflow {overflow})")
+    for width in (360, 768):
+        page.set_viewport_size({"width": width, "height": 844})
+        overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        check(overflow <= 0, f"landing page: no horizontal scroll at {width} px (overflow {overflow})")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.evaluate("window.scrollTo(0, 0)")
-    page.locator(".hero-right a", has_text="Open the app").click()
+    page.locator(".hero-side a", has_text="Check a file").click()
     page.wait_for_url("**/datasheet-desk/app/")
     check(page.get_by_role("button", name="Leaky sample").is_visible(), "the landing page's button opens the app")
     check(not errors, f"landing page: no page errors ({errors[:3]})")
     page.close()
-
-    still = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-    still.goto(url)
-    still.wait_for_selector("#demo-result .counts", timeout=30000)
-    before = still.locator("#demo-result").inner_html()
-    still.wait_for_timeout(9000)
-    check(still.locator("#demo-toggle").is_hidden(), "reduced motion: no walkthrough to pause")
-    check(still.locator("#demo-result").inner_html() == before, "reduced motion: the hero is a still of the checked sample")
-    still.close()
     return number
 
 
@@ -128,9 +148,10 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             hero_number = check_landing(browser, url)
+            check_privacy(browser, url)
 
             page.goto(url + "app/")
-            check(page.title().startswith("Datasheet Desk"), "page loads")
+            check("Datasheet Desk" in page.title(), "page loads")
 
             page.get_by_role("button", name="Leaky sample").click()
             page.wait_for_selector(".counts", timeout=30000)

@@ -5,7 +5,9 @@ Drop the file into a browser tab and get the checks a careful reviewer would mak
 Every finding states its method and the measured value, and the page writes a short datasheet for the file that you can save as Markdown.
 
 Live site: https://bananatruck.github.io/datasheet-desk/ (deployed from `main` by `.github/workflows/pages.yml`).
-The site opens on a landing page whose hero runs the app on the leaky sample; the app itself is at https://bananatruck.github.io/datasheet-desk/app/.
+The landing page checks the leaky sample in your tab and marks the columns it flags; the app itself is at https://bananatruck.github.io/datasheet-desk/app/.
+
+![The landing page: rows of the synthetic churn sample with the cancellation_date column marked as a problem and its reading, held-out accuracy 0.998, below](docs/landing.png)
 
 ## Where the AI is
 
@@ -34,6 +36,8 @@ No outside data is used.
 
 The file is read by a web worker in the same tab.
 Nothing is uploaded; the site is static files on GitHub Pages and makes no request other than loading itself (its fonts included) and the bundled sample files.
+Once the app has loaded, it checks files with the network off.
+The site sets no cookies, stores nothing in the browser and has no analytics; the [privacy page](https://bananatruck.github.io/datasheet-desk/privacy/) says so, and the browser test fails if it stops being true.
 The landing page fetches and checks the leaky and shifted split samples to show the app at work; in the app, a sample is fetched only when you press its button.
 
 ## What it checks
@@ -64,7 +68,7 @@ Each check that could not run says so in the "Not checked" list, together with w
 - High-cardinality numbers and dates are cut into 10 quantile bins; a bin can straddle a gap in the values, which lowers the measured accuracy. Columns with 50 or fewer distinct values keep each value.
 - Numeric targets with more than 20 values are cut into 5 quantile bins for the leakage check. Targets with more than 1,000 distinct values are not checked for leakage.
 - Text is read as UTF-8 only; bytes that are not valid UTF-8 are counted and reported as a warning with their row numbers. A file that is plainly not UTF-8 text (an Excel workbook, Parquet, PDF, gzip, an image, UTF-16 text, or any file with a zero byte in its first 4 KB) is refused with a message saying what it looks like and asking for a CSV saved as UTF-8. Dates are recognised in the forms YYYY-MM-DD and YYYY/MM/DD (optional time) and MM/DD/YYYY. Numbers with currency signs or thousands separators count as text, which is how the mixed-type check finds them. Numbers written with a leading zero (00123) also count as text, since they are usually codes. In a semicolon-separated file a comma is read as the decimal separator (1,5 is 1.5). Numbers too large for a 64-bit float, such as 1e400, read as infinity; they are reported as impossible values, and the models treat them as missing.
-- The whole file is held in the worker's memory. A 50 MB file with 870,168 rows took 1.4 s to read and 12.4 s to check (model probes included) in headless Chromium on a shared 2-core machine; much larger files may run out of memory.
+- The whole file is held in the worker's memory. A 50 MB file with 870,168 rows took 1.4 to 2.8 s to read and 12 to 22 s to check (model probes included) in headless Chromium on a shared 2-core machine, depending on what else was running; much larger files may run out of memory.
 - The near-duplicate rule can match two different records by chance when a file has few columns.
 
 ## Limitations of the models
@@ -97,7 +101,11 @@ pip install playwright==1.63.0 && python -m playwright install chromium
 npm run build && python e2e/check_app.py --large-mb 50
 ```
 
-It serves `dist/` under `/datasheet-desk/`, checks the landing page (its hero runs the leaky sample, pauses and resumes, matches the app's first reading, and is a still under reduced motion; its proofs fill in; its button opens the app), then in the app at `/app/` runs the three samples (checking that the shifted split sample shows the adversarial validation warning and its columns), saves the datasheet, drops a file onto the page, drops a file whose own split has shifted test rows and checks that adversarial validation names the column, checks the layout at 390 pixels wide (including a 150-letter file name), then generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
+It serves `dist/` under `/datasheet-desk/` and checks three things.
+The landing page: its table shows the file's own rows, a marked column opens its finding from the keyboard, its first reading matches the app's, and it does not scroll sideways at 360 or 768 pixels.
+The privacy page's promises: no request to another host, no cookie, nothing in browser storage, and a file checked with the network off.
+The app: the three samples, saving the datasheet, dropping a file anywhere, a file with its own shifted split, a refused Excel file and the layout at 390 pixels.
+Then it generates a 50 MB file with `scripts/make-large.ts` and fails if any gap between animation frames exceeds 250 ms while it is read and checked.
 Set `CHROMIUM_PATH` to use a Chromium you already have.
 
 ## How it works
@@ -107,30 +115,28 @@ Set `CHROMIUM_PATH` to use a Chromium you already have.
 - `src/analysis/`: one module per group of checks, a report type, and `datasheet.ts`, which turns a report into Markdown.
 - `src/analysis/auc.ts`, `folds.ts`, `model.ts` and `probes.ts`: the rank-based AUC, the seeded row sample and stratified folds, the logistic regression with its column encoding, and the two model checks.
 - `app/index.html`, `src/render.ts` and `src/main.ts`: the app, built with DOM calls only (cell text is never parsed as HTML).
-- `index.html`, `src/landing.ts` and `src/showcase.ts`: the landing page. Its hero runs the app's own worker and components on the bundled leaky sample, so every number on the page comes from that run, the shifted split sample's run, or `thresholds.ts`; `tests/landing.test.ts` fails if a number is typed into the page.
-- `src/theme.ts` and `src/theme.css`: the shared tokens and the three self-hosted typefaces.
+- `index.html`, `src/landing.ts` and `src/showcase.ts`: the landing page. It draws the first rows of the bundled leaky sample, checks the whole file in the app's own worker and shows findings with the app's own components, so every number on the page comes from that run, the shifted split sample's run, or `thresholds.ts`; `tests/landing.test.ts` fails if a number is typed into the page.
+- `src/theme.ts` and `src/theme.css`: the shared tokens and the two self-hosted typefaces.
+- `privacy/index.html`: the privacy page.
 - `src/reading.ts`: picks the number shown large beside each finding, cut verbatim from the finding's measured value, and places a 0 to 1 fraction on its scale.
 - `.github/workflows/ci.yml` runs lint, type-check, unit tests, build and the browser test on every push.
 
 ## Design
 
-The landing page and the app share one set of tokens (`src/theme.css`): warm neutral surfaces, Space Grotesk for headlines and readings, DM Sans for text and JetBrains Mono for file contents.
-The accent is violet `#7656fd`, adjusted from `#7c5cff` because white text on `#7c5cff` measures 4.35:1, below WCAG AA; on `#7656fd` it measures 4.65:1.
-Text links and readings use the darker `#5b3fd9` (5.6:1 on the page background); `tests/style.test.ts` checks every text and focus colour.
-The hero shows the real app, not a recording: it runs the bundled leaky sample in the page's web worker on a loop, with a control to pause it, and under reduced motion it checks the sample once and holds the result still.
-The painted panel behind it is an inline SVG (blurred bands of violet displaced by `feTurbulence` noise), with no image file.
+The look comes from the thing being checked, a table: white cells, green rules, square corners, and a highlighter over the columns that need attention.
+The type is Hanken Grotesk, with Commit Mono for file contents.
+The landing page, the app and the privacy page share one set of tokens (`src/theme.css`), and `tests/style.test.ts` checks every text and focus colour against WCAG AA.
 
 ## Third-party parts
 
-The built site ships no third-party runtime library; it contains this project's code, Vite's small module-preload helper, and three typefaces.
+The built site ships no third-party runtime library; it contains this project's code, Vite's small module-preload helper, and two typefaces.
 
 Typefaces bundled into the site and served from it (no font CDN), Latin subset only, each under the SIL Open Font License 1.1; their full licences are in `public/third-party-notices.txt`, linked from the landing page's footer:
 
 | Typeface | Package | Weights | Licence |
 |---|---|---|---|
-| Space Grotesk | @fontsource/space-grotesk | 500 | OFL-1.1 |
-| DM Sans | @fontsource/dm-sans | 400, 600 | OFL-1.1 |
-| JetBrains Mono | @fontsource/jetbrains-mono | 400 | OFL-1.1 |
+| Hanken Grotesk | @fontsource/hanken-grotesk | 400, 600, 800 | OFL-1.1 |
+| Commit Mono | @fontsource/commit-mono | 400 | OFL-1.1 |
 
 Development tools, none of which is redistributed in source form:
 
